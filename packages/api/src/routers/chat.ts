@@ -1440,6 +1440,31 @@ const chatReadRouter = router({
         .catch(() => undefined)
     }
 
+    // These venue-scoped reads depend on the turn history, independently of place retrieval.
+    const guestActionStatePromise = loadGuestActionState(ctx.db, venue, ctx.experienceScope)
+    let recommendationPromise: ReturnType<typeof buildGuestRecommendationDecision> =
+      Promise.resolve(null)
+    if (ctx.experienceScope === 'PUBLIC') {
+      const priorUserMessages = [...historyDesc]
+        .sort((left, right) => left.sessionSequence - right.sessionSequence)
+        .filter((row) => row.role === 'user')
+        .map((row) => row.content)
+      // The current message is already persisted in history; evaluate it separately.
+      if (priorUserMessages.at(-1) === trimmedInput) priorUserMessages.pop()
+      recommendationPromise = buildGuestRecommendationDecision({
+        client: ctx.db,
+        tenantId: venue.tenantId,
+        venueId: venue.id,
+        venueName: venue.name,
+        sessionId: session.id,
+        message: trimmedInput,
+        priorUserMessages,
+      }).catch(() => {
+        logger.warn({ action: 'venue-recommendation-unavailable', venueId: venue.id })
+        return null
+      })
+    }
+
     // 4. Retrieve relevant places and knowledge entries.
     //    When an embedding is available both searches run in parallel (same query embedding,
     //    no inter-dependency). Geo-nearest fallback for places when embedding is absent;
@@ -2252,36 +2277,6 @@ const chatReadRouter = router({
     const allowAiInventedQuestion = engagementGatePassed && engagementMode === 'CURIOUS'
 
     const promptAssemblyStartedAt = performance.now()
-    // Venue recommendations are OFF unless the venue has an enabled policy. A failure here must
-    // never break the guest answer, so it degrades to "no recommendation context".
-    let recommendationDecision: Awaited<ReturnType<typeof buildGuestRecommendationDecision>> = null
-    if (ctx.experienceScope === 'PUBLIC') {
-      try {
-        const priorUserMessages = [...historyDesc]
-          .sort((left, right) => left.sessionSequence - right.sessionSequence)
-          .filter((row) => row.role === 'user')
-          .map((row) => row.content)
-        // The current message is already persisted in history; evaluate it separately.
-        if (priorUserMessages.at(-1) === trimmedInput) priorUserMessages.pop()
-        recommendationDecision = await buildGuestRecommendationDecision({
-          client: ctx.db,
-          tenantId: venue.tenantId,
-          venueId: venue.id,
-          venueName: venue.name,
-          sessionId: session.id,
-          message: trimmedInput,
-          priorUserMessages,
-        })
-      } catch {
-        logger.warn({
-          action: 'venue-recommendation-unavailable',
-          venueId: venue.id,
-        })
-      }
-    }
-    const recommendationContext = recommendationDecision
-      ? renderRecommendationPromptBlock(recommendationDecision, venue.name)
-      : undefined
     // Published universal content is materialized into the scoped knowledge search index.
     // Avoid injecting every module into the prompt; only query-relevant projections belong here.
     const publishedUniversalContent: EffectivePublishedUniversalContent[] = []
@@ -2295,7 +2290,6 @@ const chatReadRouter = router({
     // Latest STORED observations only: guest turns never call a live-data provider. A read failure
     // degrades to "no live facts", so the guide cannot state a value it could not verify. Each
     // reader degrades on its own: a source-connection failure must not drop live-data notices.
-    const guestActionStatePromise = loadGuestActionState(ctx.db, venue, ctx.experienceScope)
     const liveDataPrompt = await Promise.all([
       loadGuestLiveDataContext(ctx.db, {
         tenantId: venue.tenantId,
@@ -2321,6 +2315,10 @@ const chatReadRouter = router({
         return ''
       }),
     ]).then((results) => results.filter(Boolean).join('\n\n'))
+    const recommendationDecision = await recommendationPromise
+    const recommendationContext = recommendationDecision
+      ? renderRecommendationPromptBlock(recommendationDecision, venue.name)
+      : undefined
     const guestActionState = await guestActionStatePromise
     const guestActionSettings = guestActionState?.settings ?? NO_GUEST_ACTIONS
     let guestActions: GuestActionDefinition[] = []

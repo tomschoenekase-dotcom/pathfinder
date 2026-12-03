@@ -2447,6 +2447,25 @@ describe('chat router', () => {
         ...overrides,
       })
 
+      it('loads live facts while the recommendation policy is pending and includes them in the answer prompt', async () => {
+        setupHappyPath('The coaster is open.', venueRow)
+        liveDataConnectorFindMany.mockResolvedValue([liveRow()])
+        let releasePolicy!: (policy: null) => void
+        recommendationPolicyFindFirst.mockReturnValueOnce(
+          new Promise<null>((resolve) => {
+            releasePolicy = resolve
+          }),
+        )
+        const send = caller.chat.send({ ...sendInput, message: 'Is the coaster open?' })
+        try {
+          await vi.waitFor(() => expect(liveDataConnectorFindMany).toHaveBeenCalledTimes(2))
+        } finally {
+          releasePolicy(null)
+          await send
+        }
+        expect(getConcatenatedSystemPrompt()).toContain('LIVE VENUE DATA')
+      })
+
       it('injects fresh stored live data as labelled untrusted data, scoped to the exact tenant and venue', async () => {
         setupHappyPath('The coaster is open.', venueRow)
         liveDataConnectorFindMany.mockResolvedValue([liveRow()])
