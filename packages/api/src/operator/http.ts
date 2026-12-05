@@ -478,7 +478,7 @@ export async function handleOperatorMcpRequest(
                 capabilities: { tools: { listChanged: false } },
                 serverInfo: { name: 'torchiko-operator', version: '1.2.0' },
                 instructions:
-                  'Call operator.get_context and operator.get_manual first. For venue model, Fast, reasoning, voice or lookups use guide.get_settings, guide.propose_settings, guide.propose_reset and guide.inspect_turn. Routine authorized CRM writes can apply immediately. Read each result; show the approveUrl only when a proposal remains PENDING. CSV attachments use crm.stage_csv_import before crm.propose_import_commit. An attached venue package .json goes to venues.check_package as file until ready is true, then to venues.propose_package_import as file; venues.get_guest_link returns the visitor chatbot link.',
+                  'Call operator.get_context and operator.get_manual first. For venue model, Fast, reasoning, voice or lookups use guide.get_settings, guide.propose_settings, guide.propose_reset and guide.inspect_turn; for recommendations and catalog items use venues.get_recommendations and venues.get_catalog_item. Any applied change can be undone with operator.propose_revert when the kind supports it. Routine authorized CRM writes can apply immediately. Read each result; show the approveUrl only when a proposal remains PENDING. CSV attachments use crm.stage_csv_import before crm.propose_import_commit. An attached venue package .json goes to venues.check_package as file until ready is true, then to venues.propose_package_import as file; venues.get_guest_link returns the visitor chatbot link.',
               },
             },
             requestId,
