@@ -445,6 +445,21 @@ export function AiWorkloadConfigurationView({ data }: { data: Data }) {
                   </span>
                 </dd>
               </div>
+              {workload.effective.serviceTier ? (
+                <div>
+                  <dt className="text-xs font-medium text-pf-deep/75">Processing</dt>
+                  <dd className="mt-1 font-medium text-pf-deep">
+                    {workload.effective.serviceTier === 'fast' ? 'Fast' : 'Standard'}
+                    {workload.effective.reasoningEffort
+                      ? ` · ${workload.effective.reasoningEffort} reasoning`
+                      : ''}
+                    <span className="block text-xs text-pf-deep/60">
+                      source {workload.effective.sources.serviceTier.toLowerCase()} · change with
+                      guide.propose_settings
+                    </span>
+                  </dd>
+                </div>
+              ) : null}
               <div>
                 <dt className="text-xs font-medium text-pf-deep/75">Request budget ceiling</dt>
                 <dd className="mt-1 font-medium text-pf-deep">

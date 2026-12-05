@@ -276,6 +276,8 @@ export const adminAiWorkloadConfigurationRouter = router({
               maxAttempts: effective.maxAttempts,
               maxOutputTokens: effective.maxOutputTokens,
               requestBudgetCeilingE8Usd: effective.requestBudgetCeilingE8Usd,
+              serviceTier: effective.serviceTier,
+              reasoningEffort: effective.reasoningEffort,
               sources: effective.sources,
             },
             effectiveSource: effective.sources.primaryModelKey,
