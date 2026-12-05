@@ -1,5 +1,14 @@
 # Torchiko State of System
 
+Local candidate addendum, 2026-12-05: this repository now contains 270 migrations.
+The pending local suffix is `20261204001000_guest_runtime_tier_and_effort`, which adds nullable
+service-tier and reasoning-effort columns to the two AI workload override tables (no new tables).
+`scripts/lib/release270-migration-contract.mjs` pins its bytes on top of the exact reviewed 269
+inventory. It validates local inventory only: the hosted release runner stays frozen to the 269
+production endpoint and refuses this inventory until a separate release-270 admission is approved.
+
+## Historical local candidate addenda and release readbacks
+
 Local candidate addendum, 2026-10-23: this repository now contains 269 migrations.
 The pending local suffix contains `20261022001000_deterministic_event_search_projection`
 and `20261023001000_add_fact_applicability`. The hosted migration runner remains frozen
@@ -7,8 +16,6 @@ to its reviewed 267-file manifest and approval. The separate 269 contract valida
 inventory and read-only ledger evidence; it does not authorize hosted migration writes.
 Current target ledgers must be inspected before a separately approved release. Retained
 release readbacks below describe their recorded revisions, not current hosted state.
-
-## Historical local candidate addenda and release readbacks
 
 Local candidate addendum, 2026-10-21: this repository now contains 268 migrations.
 The additional `20261022001000_deterministic_event_search_projection` migration is pending

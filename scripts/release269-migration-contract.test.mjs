@@ -8,11 +8,16 @@ import {
   release267Prefix,
   RELEASE269_SUFFIX,
 } from './lib/release269-migration-contract.mjs'
-import { historicalStagingFixture } from './test-support/historical-staging-manifest.mjs'
+import {
+  historicalStagingFixture,
+  release269CandidateFixture,
+} from './test-support/historical-staging-manifest.mjs'
 
-const manifest = await readMigrationManifest(
+// The local inventory is the 270 candidate; this contract covers its exact 269 prefix.
+const local = await readMigrationManifest(
   fileURLToPath(new URL('../packages/db/prisma', import.meta.url)),
 )
+const manifest = release269CandidateFixture(local)
 const copy = () => ({
   ...manifest,
   names: [...manifest.names],
@@ -30,7 +35,7 @@ const ledger = () =>
 test('candidate269 inventory retains exact approved267 and hosted contract refuses suffix', () => {
   assert.equal(assertRelease269Manifest(manifest), manifest)
   assert.throws(() => assertFrozenManifest(manifest), /migration count changed/u)
-  const historical = historicalStagingFixture(manifest)
+  const historical = historicalStagingFixture(local)
   assert.equal(historical.names.length, 267)
   assertFrozenManifest(historical)
 })

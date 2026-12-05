@@ -38,9 +38,11 @@ import {
   release269MigrationChildEnvironment,
 } from './run-release269-migration.mjs'
 import path from 'node:path'
+import { release269CandidateFixture } from './test-support/historical-staging-manifest.mjs'
 
-const manifest = await readMigrationManifest(
-  fileURLToPath(new URL('../packages/db/prisma', import.meta.url)),
+// The local inventory is the 270 candidate; the release-269 runner admits its exact 269 prefix.
+const manifest = release269CandidateFixture(
+  await readMigrationManifest(fileURLToPath(new URL('../packages/db/prisma', import.meta.url))),
 )
 const sha = 'a'.repeat(40)
 const time = Date.parse('2026-10-26T04:00:00.000Z')
