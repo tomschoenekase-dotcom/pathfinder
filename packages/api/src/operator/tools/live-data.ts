@@ -63,6 +63,7 @@ const venuesGetLiveData: OperatorReadTool = {
                 at: dto.lastTest.at.toISOString(),
                 outcome: dto.lastTest.outcome,
                 errorCategory: dto.lastTest.errorCategory,
+                preview: dto.lastTest.preview ?? null,
               }
             : null,
           updatedAt: dto.updatedAt.toISOString(),

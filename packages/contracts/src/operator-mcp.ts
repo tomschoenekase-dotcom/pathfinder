@@ -4252,6 +4252,8 @@ export const OPERATOR_MCP_OUTPUTS = {
                 at: IsoDateTime,
                 outcome: z.string().max(64).nullable(),
                 errorCategory: z.string().max(64).nullable(),
+                /** The values the mapping produced from the test fetch; check them before enabling. */
+                preview: z.unknown(),
               })
               .strict()
               .nullable(),
