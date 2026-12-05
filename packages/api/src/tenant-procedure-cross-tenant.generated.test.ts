@@ -656,6 +656,15 @@ vi.mock('@pathfinder/db', async () => {
     setContentVersionContext: vi.fn().mockResolvedValue(undefined),
     writeAuditLog: vi.fn(),
     writeAuditLogStrict: vi.fn(),
+    // Recommendation writes run for real: their first touch is the tenant-scoped venue read.
+    RecommendationActionError: draftActions.RecommendationActionError,
+    recommendationPolicySelect: draftActions.recommendationPolicySelect,
+    venueCatalogItemSelect: draftActions.venueCatalogItemSelect,
+    venueCatalogItemWriteData: draftActions.venueCatalogItemWriteData,
+    saveVenueCatalogItemAction: draftActions.saveVenueCatalogItemAction,
+    setVenueCatalogItemArchivedAction: draftActions.setVenueCatalogItemArchivedAction,
+    setVenueCatalogItemPriorityAction: draftActions.setVenueCatalogItemPriorityAction,
+    upsertVenueRecommendationPolicyAction: draftActions.upsertVenueRecommendationPolicyAction,
     createSourceConnectionDraftAction: vi.fn(
       (
         input: { tenantId: string; venueId: string },
