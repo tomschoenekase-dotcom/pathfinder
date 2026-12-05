@@ -864,23 +864,34 @@ describe.skipIf(!enabled)(
           venueId: venue.record.id,
           description: 'Changed by the operator',
           defaultCenter: { lat: 41.5, lng: -90.6 },
+          conversationLearningPolicy: 'EMPLOYEE_ONLY',
         })
         expect((await approve(view)).status).toBe('APPLIED')
         const changed = await db.venue.findFirstOrThrow({
           where: { id: venue.record.id, tenantId },
-          select: { description: true, defaultCenterLat: true, name: true },
+          select: {
+            description: true,
+            defaultCenterLat: true,
+            name: true,
+            conversationLearningPolicy: true,
+          },
         })
         expect(changed).toMatchObject({
           description: 'Changed by the operator',
           defaultCenterLat: 41.5,
+          conversationLearningPolicy: 'EMPLOYEE_ONLY',
         })
 
         expect((await revert(view.proposalId)).status).toBe('APPLIED')
         const restored = await db.venue.findFirstOrThrow({
           where: { id: venue.record.id, tenantId },
-          select: { description: true, name: true },
+          select: { description: true, name: true, conversationLearningPolicy: true },
         })
-        expect(restored).toEqual({ description: '', name: 'Example Center' })
+        expect(restored).toEqual({
+          description: '',
+          name: 'Example Center',
+          conversationLearningPolicy: 'VISITOR_AND_EMPLOYEE',
+        })
       })
 
       it('reverting a venue update after a later edit is refused as STALE', async () => {

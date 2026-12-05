@@ -1389,6 +1389,10 @@ export const OPERATOR_MCP_INPUTS = {
     chatLogoUrl: HttpsUrl.max(500).nullable().optional(),
     chatShowPhotos: z.boolean().optional(),
     chatShowLinks: z.boolean().optional(),
+    /** Which conversations may become knowledge proposals: visitors and staff, staff only, or none. */
+    conversationLearningPolicy: z
+      .enum(['VISITOR_AND_EMPLOYEE', 'EMPLOYEE_ONLY', 'DISABLED'])
+      .optional(),
   }).refine(
     (value) =>
       Object.keys(value).some(

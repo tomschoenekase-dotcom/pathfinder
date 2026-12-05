@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 import type { JsonValue } from '@pathfinder/contracts/mcp-v0'
 import { OPERATOR_MCP_INPUTS } from '@pathfinder/contracts/operator-mcp'
 import {
@@ -5,7 +7,9 @@ import {
   updateVenueAction,
   updateVenueAiConfigAction,
   updateVenueBotConfigurationAction,
+  updateConversationLearningPolicy,
   updateVenueChatDesignAction,
+  ConversationLearningActionError,
   VenueActionError,
 } from '@pathfinder/db'
 
@@ -68,6 +72,7 @@ async function readVenue(database: OperatorDatabase, tenantId: string, venueId: 
       chatLogoDerivativeReceipt: true,
       chatShowPhotos: true,
       chatShowLinks: true,
+      conversationLearningPolicy: true,
     },
   })
 }
@@ -111,6 +116,10 @@ async function guard<T>(step: () => Promise<T>): Promise<T> {
     }
     if (error instanceof VenueActionError && error.code === 'NOT_FOUND') {
       throw new OperatorNotFoundError()
+    }
+    if (error instanceof ConversationLearningActionError) {
+      if (error.code === 'CONFLICT') throw new OperatorStaleError(error.message)
+      if (error.code === 'NOT_FOUND') throw new OperatorNotFoundError()
     }
     throw error
   }
@@ -193,6 +202,9 @@ async function revertVenueUpdate(original: StoredOperatorProposal, context: Oper
   for (const key of BOT_FIELDS) {
     if (changed.has(key)) restore[key] = before.bot[key]
   }
+  if (changed.has('conversationLearningPolicy')) {
+    restore.conversationLearningPolicy = before.conversationLearningPolicy
+  }
   for (const key of ['chatBanner', 'chatLogo'] as const) {
     if (!changed.has(`${key}Url`) || !before[`${key}DerivativeId`]) continue
     design[`${key}DerivativeId`] = before[`${key}DerivativeId`]
@@ -206,6 +218,16 @@ async function revertVenueUpdate(original: StoredOperatorProposal, context: Oper
     design as DesignRestore,
   )
   return { result: { ...outcome.result, reverted: original.id }, after: outcome.after }
+}
+
+/**
+ * The learning action keys its audit row and replay on a UUID. Deriving it from the operator
+ * operation keeps a retry idempotent without reusing the operation's own identifier.
+ */
+function derivedOperationId(operationId: string, purpose: string): string {
+  const hex = createHash('sha256').update(`${operationId}:${purpose}`).digest('hex')
+  const variant = ((parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16)
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`
 }
 
 async function applyChange(
@@ -248,6 +270,26 @@ async function applyChange(
       ...Object.keys(details).filter((key) => !key.startsWith('defaultCenter')),
       ...(change.defaultCenter ? ['defaultCenter'] : []),
     )
+  }
+
+  if (change.conversationLearningPolicy !== undefined) {
+    const policy = change.conversationLearningPolicy
+    await guard(() =>
+      current().then((updatedAt) =>
+        updateConversationLearningPolicy(
+          {
+            tenantId,
+            venueId,
+            policy,
+            expectedUpdatedAt: updatedAt,
+            actor: { type: 'PLATFORM_ADMIN', id: context.actor.id },
+            operationId: derivedOperationId(context.operationId, 'conversation-learning'),
+          },
+          database,
+        ),
+      ),
+    )
+    changed.push('conversationLearningPolicy')
   }
 
   const ai = pick(change, AI_FIELDS)
