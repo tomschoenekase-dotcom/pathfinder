@@ -55,13 +55,17 @@ export function SemanticReviewedDeclineForm(props: Props) {
   const currentScope = useRef(scope)
   currentScope.current = scope
 
+  // Effects and their cleanup always reach the parent's latest callback.
+  const onFrozenChange = useRef(props.onFrozenChange)
+  onFrozenChange.current = props.onFrozenChange
+
   useEffect(() => {
     mounted.current = true
     return () => {
       mounted.current = false
       controller.current?.abort()
       submitting.current = false
-      props.onFrozenChange?.(false)
+      onFrozenChange.current?.(false)
     }
   }, [])
 
@@ -71,7 +75,7 @@ export function SemanticReviewedDeclineForm(props: Props) {
     controller.current = null
     submitting.current = false
     frozen.current = null
-    props.onFrozenChange?.(false)
+    onFrozenChange.current?.(false)
     setNote('')
     setConfirmed(false)
     setPending(false)
@@ -95,7 +99,7 @@ export function SemanticReviewedDeclineForm(props: Props) {
         resolutionNote: note.trim(),
       }
       frozen.current = input
-      props.onFrozenChange?.(true)
+      onFrozenChange.current?.(true)
     }
     submitting.current = true
     const startedGeneration = generation.current
@@ -132,7 +136,7 @@ export function SemanticReviewedDeclineForm(props: Props) {
       if (code === 'CONFLICT' || code === 'NOT_FOUND' || code === 'PRECONDITION_FAILED') {
         frozen.current = null
         setUnknown(false)
-        props.onFrozenChange?.(false)
+        onFrozenChange.current?.(false)
         setFeedback('The proposal changed. Refresh before recording another decision.')
       } else {
         setUnknown(true)

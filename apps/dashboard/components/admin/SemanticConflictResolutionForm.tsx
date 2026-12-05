@@ -91,13 +91,20 @@ export function SemanticConflictResolutionForm(props: Props) {
     props.question.answerHash,
   ])
 
+  // Effects and their cleanup always reach the parent's latest callback.
+  const onFrozenChange = useRef(props.onFrozenChange)
+  onFrozenChange.current = props.onFrozenChange
+  // A scope change resets the replacement to the value desired at that moment.
+  const desired = useRef(props.desired)
+  desired.current = props.desired
+
   useEffect(() => {
     mounted.current = true
     return () => {
       mounted.current = false
       controller.current?.abort()
       submitting.current = false
-      props.onFrozenChange?.(false)
+      onFrozenChange.current?.(false)
     }
   }, [])
 
@@ -108,9 +115,9 @@ export function SemanticConflictResolutionForm(props: Props) {
     submitting.current = false
     frozen.current = null
     setFrozenState(false)
-    props.onFrozenChange?.(false)
+    onFrozenChange.current?.(false)
     setOutcome('')
-    setReplacement(props.desired)
+    setReplacement(desired.current)
     setNote('')
     setPending(false)
     setUnknown(false)
@@ -142,7 +149,7 @@ export function SemanticConflictResolutionForm(props: Props) {
       }
       frozen.current = input
       setFrozenState(true)
-      props.onFrozenChange?.(true)
+      onFrozenChange.current?.(true)
     }
     submitting.current = true
     const startedGeneration = generation.current
@@ -159,7 +166,7 @@ export function SemanticConflictResolutionForm(props: Props) {
       if (!mounted.current || generation.current !== startedGeneration) return
       frozen.current = null
       setFrozenState(false)
-      props.onFrozenChange?.(false)
+      onFrozenChange.current?.(false)
       setUnknown(false)
       setFeedback(
         result.outcome === 'KEEP_CANONICAL'

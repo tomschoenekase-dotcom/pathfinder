@@ -65,13 +65,17 @@ export function SemanticDuplicateResolutionForm(props: Props) {
   const currentScope = useRef(scope)
   currentScope.current = scope
 
+  // Effects and their cleanup always reach the parent's latest callback.
+  const onFrozenChange = useRef(props.onFrozenChange)
+  onFrozenChange.current = props.onFrozenChange
+
   useEffect(() => {
     mounted.current = true
     return () => {
       mounted.current = false
       controller.current?.abort()
       submitting.current = false
-      props.onFrozenChange?.(false)
+      onFrozenChange.current?.(false)
     }
   }, [])
 
@@ -81,7 +85,7 @@ export function SemanticDuplicateResolutionForm(props: Props) {
     controller.current = null
     submitting.current = false
     frozen.current = null
-    props.onFrozenChange?.(false)
+    onFrozenChange.current?.(false)
     setNote('')
     setConfirmed(false)
     setPending(false)
@@ -107,7 +111,7 @@ export function SemanticDuplicateResolutionForm(props: Props) {
         resolutionNote: note.trim(),
       }
       frozen.current = input
-      props.onFrozenChange?.(true)
+      onFrozenChange.current?.(true)
     }
     submitting.current = true
     const startedGeneration = generation.current
@@ -129,7 +133,7 @@ export function SemanticDuplicateResolutionForm(props: Props) {
       )
         return
       frozen.current = null
-      props.onFrozenChange?.(false)
+      onFrozenChange.current?.(false)
       setUnknown(false)
       setFeedback('Duplicate review recorded. No venue content was changed.')
       props.onResolved()
