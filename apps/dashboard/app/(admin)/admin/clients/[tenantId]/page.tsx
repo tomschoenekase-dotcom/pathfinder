@@ -1,6 +1,9 @@
 export const dynamic = 'force-dynamic'
 
-import { SUPPORT_PORTABLE_EXPORT_MAX_BYTES, SUPPORT_PORTABLE_EXPORT_SECTIONS } from '@pathfinder/contracts'
+import {
+  SUPPORT_PORTABLE_EXPORT_MAX_BYTES,
+  SUPPORT_PORTABLE_EXPORT_SECTIONS,
+} from '@pathfinder/contracts'
 import Link from 'next/link'
 
 import { AdminAiCostBudgetForm } from '../../../../../components/admin/AdminAiCostBudgetForm'
@@ -54,8 +57,10 @@ export default async function AdminClientDetailPage({ params }: AdminClientDetai
   }
 
   const { tenant, venues, engagement7d } = data
-  const aiCostBudget = await caller.admin.getAiCostBudget({ tenantId })
-  const tochiRollout = await caller.admin.getTochiRollout({ tenantId })
+  const [aiCostBudget, tochiRollout] = await Promise.all([
+    caller.admin.getAiCostBudget({ tenantId }),
+    caller.admin.getTochiRollout({ tenantId }),
+  ])
   const placesTotal = venues.reduce((total, venue) => total + venue._count.places, 0)
   const inactiveVenues = venues.filter((venue) => !venue.isActive)
 

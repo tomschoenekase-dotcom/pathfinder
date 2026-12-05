@@ -29,12 +29,13 @@ export default async function AiControlsPage({ searchParams }: AiControlsPagePro
     ? venueQuery!
     : venues[0]!.id
   const configurations = await Promise.all(
-    venues.map(async (venue) => ({
-      id: venue.id,
-      name: venue.name,
-      configuration: await caller.venue.getBotConfiguration({ venueId: venue.id }),
-      profiles: await caller.venue.listPersonalityProfiles({ venueId: venue.id }),
-    })),
+    venues.map(async (venue) => {
+      const [configuration, profiles] = await Promise.all([
+        caller.venue.getBotConfiguration({ venueId: venue.id }),
+        caller.venue.listPersonalityProfiles({ venueId: venue.id }),
+      ])
+      return { id: venue.id, name: venue.name, configuration, profiles }
+    }),
   )
 
   const { orgRole, sessionClaims } = await auth()

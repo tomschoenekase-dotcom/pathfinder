@@ -63,18 +63,19 @@ export default async function AdminIntakePage({ params, searchParams }: PageProp
   let onboardingDetails
   let intakeUploads
   try {
-    proposals = await caller.admin.listIntakeProposals({ tenantId, venueId, limit: 50 })
-    onboardingDetails = await caller.admin.listOnboardingBootstrapDetails({
-      tenantId,
-      venueId,
-      limit: 50,
-    })
-    intakeUploads = await caller.admin.listIntakeUploads({
-      tenantId,
-      venueId,
-      limit: 50,
-      ...(uploadCursor ? { cursor: uploadCursor } : {}),
-    })
+    const reads = await Promise.all([
+      caller.admin.listIntakeProposals({ tenantId, venueId, limit: 50 }),
+      caller.admin.listOnboardingBootstrapDetails({ tenantId, venueId, limit: 50 }),
+      caller.admin.listIntakeUploads({
+        tenantId,
+        venueId,
+        limit: 50,
+        ...(uploadCursor ? { cursor: uploadCursor } : {}),
+      }),
+    ])
+    proposals = reads[0]
+    onboardingDetails = reads[1]
+    intakeUploads = reads[2]
   } catch {
     return (
       <section className="rounded-2xl border border-rose-200 bg-rose-50 p-6" role="alert">
