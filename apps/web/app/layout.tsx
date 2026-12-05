@@ -11,7 +11,6 @@ import {
 } from 'next/font/google'
 
 import { ServiceWorkerRegistration } from '../components/ServiceWorkerRegistration'
-import { publicWebUrl } from '../lib/public-web-url'
 
 import './globals.css'
 
@@ -70,7 +69,7 @@ type RootLayoutProps = {
   children: ReactNode
 }
 
-const webOrigin = publicWebUrl()
+const publicWebUrl = new URL(process.env.NEXT_PUBLIC_WEB_URL ?? 'https://torchiko.com')
 
 // Next.js always emits a viewport meta tag; declaring it here (instead of a hand-written tag)
 // keeps exactly one per page, so viewport-fit and safe-area insets cannot depend on tag order.
@@ -81,7 +80,7 @@ export const viewport: Viewport = {
 }
 
 export const metadata: Metadata = {
-  metadataBase: webOrigin,
+  metadataBase: publicWebUrl,
   title: 'Torchiko — A custom guide for your venue',
   description:
     'Torchiko builds venue-specific conversational guides that help visitors get answers and discover more while reducing repetitive staff questions. Setup is included.',
@@ -89,7 +88,7 @@ export const metadata: Metadata = {
     title: 'Torchiko — A custom guide for your venue',
     description:
       'A conversational visitor guide built around your venue, available by QR code or link with no app download.',
-    url: webOrigin,
+    url: publicWebUrl,
     siteName: 'Torchiko',
     type: 'website',
   },
