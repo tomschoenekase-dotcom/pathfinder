@@ -202,16 +202,18 @@ export function VoiceControl({
     onLiveCaptionChange?.(liveAssistantCaption)
   }, [liveAssistantCaption, onLiveCaptionChange])
 
+  // Announce once per spoken response, not on every caption delta of that response.
+  const liveCaptionResponseId = liveAssistantCaption?.responseId ?? null
   useEffect(() => {
-    if (!liveAssistantCaption) {
+    if (liveCaptionResponseId === null) {
       announcedCaptionResponseRef.current = null
       return
     }
-    if (announcedCaptionResponseRef.current !== liveAssistantCaption.responseId) {
-      announcedCaptionResponseRef.current = liveAssistantCaption.responseId
+    if (announcedCaptionResponseRef.current !== liveCaptionResponseId) {
+      announcedCaptionResponseRef.current = liveCaptionResponseId
       onCaptionAnnouncementRef.current?.('started')
     }
-  }, [liveAssistantCaption?.responseId])
+  }, [liveCaptionResponseId])
 
   useEffect(() => () => onLiveCaptionChange?.(null), [onLiveCaptionChange])
   const scopeKey = JSON.stringify([venueId, anonymousToken])
