@@ -37,6 +37,14 @@ const AI_FIELDS = [
 ] as const
 const DESIGN_FIELDS = ['chatBannerUrl', 'chatLogoUrl', 'chatShowPhotos', 'chatShowLinks'] as const
 const BOT_FIELDS = ['responseDepth', 'greeting', 'publicDisplayName'] as const
+/** Fields the canonical actions accept as null (cleared); every other field needs a value. */
+const NULLABLE_FIELDS: ReadonlySet<string> = new Set([
+  'aiGuideName',
+  'aiGuideNotes',
+  'aiFeaturedPlaceId',
+  'chatBannerUrl',
+  'chatLogoUrl',
+])
 
 function pick<T extends object, K extends keyof T>(args: T, keys: readonly K[]) {
   return Object.fromEntries(
@@ -186,11 +194,14 @@ async function revertVenueUpdate(original: StoredOperatorProposal, context: Oper
   for (const key of [...DETAIL_FIELDS, ...AI_FIELDS, ...DESIGN_FIELDS] as const) {
     if (!changed.has(key)) continue
     const value = before[key as keyof VenueRow]
-    // Detail text fields are stored nullable but written as text; empty is the cleared form.
-    restore[key] =
-      value === null && (key === 'description' || key === 'guideNotes' || key === 'category')
-        ? ''
-        : value
+    if (value === null) {
+      // Detail text fields are stored nullable but written as text; empty is the cleared form.
+      if (key === 'description' || key === 'guideNotes' || key === 'category') restore[key] = ''
+      // A legacy row may hold null where the action only takes a value; leave the field alone.
+      else if (NULLABLE_FIELDS.has(key)) restore[key] = null
+      continue
+    }
+    restore[key] = value
   }
   if (changed.has('defaultCenter')) {
     restore.defaultCenter =
