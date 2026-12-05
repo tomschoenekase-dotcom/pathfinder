@@ -352,6 +352,20 @@ Immutable activity, source evidence and stage history remain on the original sou
 
 `venues.get_answer_evidence` includes `turn.evidence.evidenceAssembly` when execution metadata was persisted: assembly mode and versions, evidence hash, bounded record references with versions and purpose, and how authored notices were delivered: current turns report `noticeDelivery: prompt` with the number supplied (nothing is appended); older turns may report checked/appended counts. Older or invalid metadata returns null; null is unavailable evidence, not proof the assembly did not run. The metadata contains no record bodies.
 
+## Guide settings (start here for model, Fast, reasoning and lookups)
+
+When Tom asks "what can I change for this venue?" or "what is it using right now?", call `guide.get_settings`. Each setting shows its effective value, where it comes from (`TORCHIKO_DEFAULT`, `DEPLOYMENT_DEFAULT`, `CLIENT_DEFAULT`, `VENUE`, or `MODEL_DEFAULT` when it rides with the chosen model), the values allowed with the current model, the value set on this venue, and the tool that changes it. Report value and source together in plain words.
+
+To change model, Fast and reasoning, call `guide.propose_settings` once with every field Tom named (`model`, `fast` true/false, `reasoning`). It is one atomic revision recorded with the actor and reason. The combination is checked against the resulting model first; an `UNSUPPORTED_COMBINATION` refusal names the allowed values and saves nothing. Changes apply on the next visitor message, including open conversations, with no deploy.
+
+Layers: `scope` is `venue` (default), `client` (the default for every venue of that client) or `all_venues` (the Torchiko default; needs an all-tenant grant). A venue value beats the client value, which beats the Torchiko value. `guide.get_settings` shows `venueValue`, `clientValue` and `allVenuesValue` per setting and the revision of each layer in `layers`; pass the revision of the layer you write as `expectedRevision`. `guide.propose_reset` takes the same `scope`. `settingsFingerprint` identifies the effective settings; `guide.inspect_turn` reports whether an answer ran with the current fingerprint.
+
+To "put it back", use `operator.propose_revert` with the proposalId from `guide.propose_settings` (restores the previous venue values; refused as STALE if something changed since), or `guide.propose_reset` with the settings that should inherit their default again.
+
+To check "did the next answer use it?", call `guide.inspect_turn` (latest completed answer by default, or pass sessionId and turnSequence). It reports the model that ran, the requested tier, the tier the provider reported, `fastConfirmed` (`confirmed` only when the provider said fast), reasoning effort, tools invoked and venue record ids used. `not_recorded` means the answer predates runtime recording or was a fallback; never infer what ran.
+
+Voice and answer depth stay in `venues.propose_bot_configuration`; `guide.get_settings` shows them beside the model settings. Unrestricted web search is never available to visitors.
+
 ## Visitor chat model
 
 `venues.get_guest_model` shows which AI model answers a venue visitor chat now (`effective.modelKey`), where that choice comes from (`PLATFORM_DEFAULT`, `DEPLOYMENT_DEFAULT` from `GUEST_CHAT_DEFAULT_MODEL_KEY`, `WORKLOAD_OVERRIDE`, `CLIENT_OVERRIDE` or `VENUE_OVERRIDE`), the stored venue override with its `revision`, and the allowed `choices`, each with a one-line description and whether this deployment can run it.

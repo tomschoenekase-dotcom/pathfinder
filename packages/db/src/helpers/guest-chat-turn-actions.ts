@@ -159,8 +159,48 @@ export const GuestEvidenceStateSchema = z
   .strict()
 export type GuestEvidenceState = z.infer<typeof GuestEvidenceStateSchema>
 
+/**
+ * What actually ran for one completed answer, for operator inspection. Requested values come from
+ * the resolved venue settings; `providerServiceTier` is only what the provider reported (null when
+ * it reported nothing, which the operator surface shows as "not confirmed by provider").
+ */
+export const GuestTurnRuntimeSchema = z
+  .object({
+    version: z.literal('guest-turn-runtime-v1'),
+    modelKey: z.string().max(100),
+    provider: z.string().max(32),
+    model: z.string().max(100),
+    fallbackUsed: z.boolean(),
+    requestedServiceTier: z.enum(['standard', 'fast']),
+    requestedReasoningEffort: z.string().max(16).nullable(),
+    providerServiceTier: z.string().max(64).nullable(),
+    settingsRevision: z.string().max(100).nullable(),
+    tools: z
+      .array(
+        z
+          .object({
+            kind: z.enum([
+              'general_web',
+              'photo_model',
+              'photo_identifier',
+              'indexed_sources',
+              'live_lookup',
+            ]),
+            outcome: z.enum(['used', 'no_result', 'failed', 'skipped_quota']),
+            provider: z.string().max(64).nullable(),
+          })
+          .strict(),
+      )
+      .max(8),
+    sourceIds: z.array(z.string().max(191)).max(24),
+  })
+  .strict()
+export type GuestTurnRuntime = z.infer<typeof GuestTurnRuntimeSchema>
+
 export const GuestChatReplayMetadata = z
   .object({
+    // Internal-only operator evidence of the model, tier and tools that ran.
+    runtime: GuestTurnRuntimeSchema.optional(),
     places: z.array(placeCardSchema).max(20),
     citations: z.array(citationSchema).max(12).default([]),
     // Internal-only, content-addressed evidence for later bounded answer evaluation. Public replay

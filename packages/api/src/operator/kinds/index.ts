@@ -23,6 +23,7 @@ import { crmOutreachLogKind } from './crm-outreach-log'
 import { crmStageChangeKind } from './crm-stage-change'
 import { venuesCreateKind } from './venues-create'
 import { VENUE_GUEST_MODEL_KINDS } from './venues-guest-model'
+import { GUIDE_SETTINGS_KINDS } from './guide-settings'
 import { venuesContentChangesetKind } from './venues-content-changeset'
 import { venuesKnowledgeKind } from './venues-knowledge'
 import { venuesPackageImportKind } from './venues-package-import'
@@ -50,6 +51,7 @@ export const OPERATOR_PROPOSAL_KINDS: readonly AnyOperatorProposalKind[] = [
   venuesKnowledgeKind,
   ...VENUE_BOT_CONFIGURATION_KINDS,
   ...VENUE_AI_CONFIGURATION_KINDS,
+  ...GUIDE_SETTINGS_KINDS,
   venueDistributionChangeKind,
   ...ENGAGEMENT_QUESTION_KINDS,
   venuesUpdateKind,

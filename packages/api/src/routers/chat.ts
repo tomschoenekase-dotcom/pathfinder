@@ -36,6 +36,8 @@ import {
   AI_MODEL_REGISTRY,
   withAiRequestBudgetCeiling,
   generateTextForCapability,
+  guestRuntimeOptionsFor,
+  aiWorkloadConfigurationFingerprint,
   routeAiCapability,
   setAnthropicClientForTesting,
   type AnthropicMessagesClient,
@@ -69,6 +71,7 @@ import {
   type EffectivePublishedUniversalContent,
   type GuestChatFallbackCode,
   type GuestEvidenceState,
+  type GuestTurnRuntime,
 } from '@pathfinder/db'
 
 import { logger } from '@pathfinder/config'
@@ -2691,6 +2694,7 @@ const chatReadRouter = router({
     let fallbackFailureCode: GuestChatFallbackCode | null = null
     let fallbackWasRouteExhaustion = false
     let generationRouteConfigurationVersion: string | undefined
+    let generationRuntime: Omit<GuestTurnRuntime, 'tools' | 'sourceIds'> | null = null
     const modelStartedAt = performance.now()
     const activeStreamSink = chatStreamSink.getStore()
     const streamProjection = activeStreamSink
@@ -3287,8 +3291,10 @@ const chatReadRouter = router({
         generationEvidence = captureEvidence()
         // Validate the exact retained text and source snapshots before any answer provider dispatch.
         preflightEvidence = buildAnswerEvidence('Evidence preflight.', generationEvidence)
+        const runtimeOptions = guestRuntimeOptionsFor(configuration)
         const result = await generateTextForCapability({
           route,
+          ...(runtimeOptions ? { runtimeOptions } : {}),
           timeoutMs: configuration.timeoutMs,
           maxAttempts: configuration.maxAttempts,
           ...(configuration.maxOutputTokens !== null
@@ -3328,6 +3334,17 @@ const chatReadRouter = router({
           },
         })
 
+        generationRuntime = {
+          version: 'guest-turn-runtime-v1',
+          modelKey: result.route.modelKey,
+          provider: result.provider,
+          model: result.model,
+          fallbackUsed: result.route.fallbackUsed,
+          requestedServiceTier: result.runtime?.requestedServiceTier ?? 'standard',
+          requestedReasoningEffort: result.runtime?.requestedReasoningEffort ?? null,
+          providerServiceTier: result.runtime?.providerServiceTier ?? null,
+          settingsRevision: aiWorkloadConfigurationFingerprint(configuration),
+        }
         let providerAnswer = result.text
         if (answerCheckEnabled) {
           // The gateway already accepted this exact text through the same pure split.
@@ -3525,6 +3542,25 @@ const chatReadRouter = router({
           replayMetadata: {
             places: mentionedPlaces,
             citations,
+            ...(generationRuntime && !fallbackFailureCode
+              ? {
+                  runtime: {
+                    ...generationRuntime,
+                    tools: generalWebProjection
+                      ? [
+                          {
+                            kind: 'general_web' as const,
+                            outcome: 'used' as const,
+                            provider: 'openai',
+                          },
+                        ]
+                      : [],
+                    sourceIds: (evidenceAssembly?.state.refs ?? [])
+                      .map((entry) => entry.ref)
+                      .slice(0, 24),
+                  },
+                }
+              : {}),
             ...(answerEvidence ? { answerEvidence } : {}),
             ...(evidenceAssembly && evidenceAssemblyMode !== 'off' && !fallbackFailureCode
               ? {

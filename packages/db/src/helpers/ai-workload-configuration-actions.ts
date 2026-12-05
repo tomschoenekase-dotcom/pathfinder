@@ -60,6 +60,10 @@ type PersistedOverride = {
   maxOutputTokensSet: boolean
   requestBudgetCeilingE8Usd: string | null
   requestBudgetCeilingE8UsdSet: boolean
+  serviceTier: string | null
+  serviceTierSet: boolean
+  reasoningEffort: string | null
+  reasoningEffortSet: boolean
   unsafeChangesEnabled: boolean
   isTombstone: boolean
   reason: string
@@ -88,6 +92,10 @@ const select = {
   maxOutputTokensSet: true,
   requestBudgetCeilingE8Usd: true,
   requestBudgetCeilingE8UsdSet: true,
+  serviceTier: true,
+  serviceTierSet: true,
+  reasoningEffort: true,
+  reasoningEffortSet: true,
   unsafeChangesEnabled: true,
   isTombstone: true,
   reason: true,
@@ -135,6 +143,17 @@ export function configurationValuesFromRow(row: PersistedOverride): AiConfigurat
   if (row.requestBudgetCeilingE8UsdSet) {
     values.requestBudgetCeilingE8Usd = row.requestBudgetCeilingE8Usd
   }
+  // Rows written before these columns existed have the flags false and resolve unchanged.
+  if (row.serviceTierSet && (row.serviceTier === 'standard' || row.serviceTier === 'fast'))
+    values.serviceTier = row.serviceTier
+  if (
+    row.reasoningEffortSet &&
+    (row.reasoningEffort === 'none' ||
+      row.reasoningEffort === 'low' ||
+      row.reasoningEffort === 'medium' ||
+      row.reasoningEffort === 'high')
+  )
+    values.reasoningEffort = row.reasoningEffort
   return values
 }
 
@@ -176,6 +195,10 @@ function writeData(input: {
     maxOutputTokensSet: values.maxOutputTokens !== undefined,
     requestBudgetCeilingE8Usd: values.requestBudgetCeilingE8Usd ?? null,
     requestBudgetCeilingE8UsdSet: values.requestBudgetCeilingE8Usd !== undefined,
+    serviceTier: values.serviceTier ?? null,
+    serviceTierSet: values.serviceTier !== undefined,
+    reasoningEffort: values.reasoningEffort ?? null,
+    reasoningEffortSet: values.reasoningEffort !== undefined,
     unsafeChangesEnabled: input.unsafeChangesEnabled,
     isTombstone: false,
     reason: input.reason,
@@ -608,6 +631,10 @@ export async function resetAiWorkloadConfigurationOverrideAction(
       maxOutputTokensSet: false,
       requestBudgetCeilingE8Usd: null,
       requestBudgetCeilingE8UsdSet: false,
+      serviceTier: null,
+      serviceTierSet: false,
+      reasoningEffort: null,
+      reasoningEffortSet: false,
       unsafeChangesEnabled: false,
       isTombstone: true,
       reason: input.reason,

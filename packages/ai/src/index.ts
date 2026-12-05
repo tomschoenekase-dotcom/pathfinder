@@ -147,6 +147,8 @@ export {
   AI_PROVIDER_REGISTRY,
   AiConfigurationOverrideSchema,
   resolveAiWorkloadConfiguration,
+  guestRuntimeOptionsFor,
+  aiWorkloadConfigurationFingerprint,
   type AiCentralModel,
   type AiConfigurationOverride,
   type AiConfigurationSourceLevel,
@@ -155,5 +157,23 @@ export {
   type AiProviderId,
   type AiWorkloadId,
 } from './workload-configuration'
+export {
+  GUEST_MODEL_FAMILIES,
+  GuestRuntimeOptionError,
+  applyGuestRuntimeOptions,
+  assertGuestRuntimeOptions,
+  builtInGuestRuntime,
+  guestModelFamilyForKey,
+  isGuestModelKey,
+  type GuestModelCapability,
+  type GuestModelFamily,
+  type GuestReasoningEffort,
+  type GuestRuntimeOptions,
+  type GuestServiceTier,
+} from './guest-model-capabilities'
 
-export { LocalLunaPlannerExecutionError, type LocalLunaPlannerProfile, type LocalLunaTierReceipt } from './local-luna-planner-profile'
+export {
+  LocalLunaPlannerExecutionError,
+  type LocalLunaPlannerProfile,
+  type LocalLunaTierReceipt,
+} from './local-luna-planner-profile'

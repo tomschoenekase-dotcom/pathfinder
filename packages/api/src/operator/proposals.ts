@@ -125,6 +125,8 @@ export const OPERATOR_KIND_REFUSAL_CODES: ReadonlySet<string> = new Set([
   'EXECUTION_CLOSED',
   // The chosen visitor chat model's provider has no key on this deployment.
   'MODEL_UNAVAILABLE',
+  // Guide settings the resulting model cannot run (the message names the allowed values).
+  'UNSUPPORTED_COMBINATION',
 ])
 
 /** Durable failure codes that make the effect of a FAILED operation first-class and queryable. */

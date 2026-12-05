@@ -305,6 +305,8 @@ export const OPERATOR_READ_TOOL_NAMES = [
   'venues.get_preview_link',
   'venues.get_guest_link',
   'venues.get_guest_model',
+  'guide.get_settings',
+  'guide.inspect_turn',
   'appearance.get',
   'support.list',
   'operator.get_manual',
@@ -436,6 +438,8 @@ export const OPERATOR_WRITE_TOOL_NAMES = [
   'venues.propose_publish',
   'venues.propose_guest_model',
   'venues.propose_guest_model_reset',
+  'guide.propose_settings',
+  'guide.propose_reset',
   'venues.propose_operational_update',
   'venues.propose_operational_update_schedule',
   'venues.propose_operational_update_end',
@@ -532,6 +536,30 @@ export type OperatorGuestModelKey = z.infer<typeof OperatorGuestModelKey>
 
 /** The guest-chat override revision you read: a number, or null when the venue has no override row. */
 const GuestModelExpectedRevision = z.number().int().positive().nullable().optional()
+
+/** Guide settings an operator can change for one venue through guide.propose_settings. */
+export const GUIDE_SETTING_KEYS = ['model', 'fast', 'reasoning'] as const
+export const GuideSettingKey = z.enum(GUIDE_SETTING_KEYS)
+export type GuideSettingKey = z.infer<typeof GuideSettingKey>
+export const GuideReasoningEffort = z.enum(['none', 'low', 'medium', 'high'])
+/**
+ * Which layer a guide settings change writes: this venue only, every venue of the venue's client,
+ * or the Torchiko default for every venue (needs an all-tenant grant).
+ */
+export const GuideSettingScope = z.enum(['venue', 'client', 'all_venues'])
+export type GuideSettingScope = z.infer<typeof GuideSettingScope>
+/** Where an effective value comes from, in plain words an operator can repeat. */
+export const GuideSettingSource = z.enum([
+  'TORCHIKO_DEFAULT',
+  'DEPLOYMENT_DEFAULT',
+  'PLATFORM_OVERRIDE',
+  'CLIENT_DEFAULT',
+  'VENUE',
+  'MODEL_DEFAULT',
+  'VENUE_BOT_CONFIGURATION',
+  'TENANT_FEATURE_FLAG',
+  'NOT_CONFIGURED',
+])
 
 const OperationalUpdateType = z.enum([
   'GENERAL_NOTICE',
@@ -1050,6 +1078,14 @@ export const OPERATOR_MCP_INPUTS = {
   'venues.get_preview_link': VenuePreviewLinkInput,
   'venues.get_guest_link': readInput({ ...venueScope }),
   'venues.get_guest_model': readInput({ ...venueScope }),
+  'guide.get_settings': readInput({ ...venueScope }),
+  'guide.inspect_turn': readInput({
+    ...venueScope,
+    /** Omit for the venue's most recent completed answer. */
+    sessionId: Identifier.optional(),
+    /** With sessionId: one turn. Omit for that session's latest completed answer. */
+    turnSequence: z.number().int().min(0).max(100_000).optional(),
+  }),
   'appearance.get': readInput({ ...venueScope }),
   'support.list': readInput({
     ...tenantScope,
@@ -1283,9 +1319,19 @@ export const OPERATOR_MCP_INPUTS = {
     ...venueScope,
     expectedRevision: z.number().int().min(0),
     change: z.discriminatedUnion('kind', [
-      z.object({ kind: z.literal('SET_SURFACE'), surface: z.enum(['WEBSITE', 'APP']), enabled: z.boolean() }).strict(),
-      z.object({ kind: z.literal('ADD_ORIGIN'), origin: z.string().trim().min(1).max(255) }).strict(),
-      z.object({ kind: z.literal('REVOKE_ORIGIN'), origin: z.string().trim().min(1).max(255) }).strict(),
+      z
+        .object({
+          kind: z.literal('SET_SURFACE'),
+          surface: z.enum(['WEBSITE', 'APP']),
+          enabled: z.boolean(),
+        })
+        .strict(),
+      z
+        .object({ kind: z.literal('ADD_ORIGIN'), origin: z.string().trim().min(1).max(255) })
+        .strict(),
+      z
+        .object({ kind: z.literal('REVOKE_ORIGIN'), origin: z.string().trim().min(1).max(255) })
+        .strict(),
     ]),
     reason: z.string().trim().min(1).max(500),
   }),
@@ -1768,6 +1814,32 @@ export const OPERATOR_MCP_INPUTS = {
   }),
   'venues.propose_guest_model_reset': writeInput({
     ...venueScope,
+    reason: z.string().trim().min(1).max(300).optional(),
+    expectedRevision: GuestModelExpectedRevision,
+  }),
+  'guide.propose_settings': writeInput({
+    ...venueScope,
+    /** Visitor model key (see guide.get_settings model.choices). */
+    model: OperatorGuestModelKey.optional(),
+    /** true = provider Fast tier, false = standard tier. */
+    fast: z.boolean().optional(),
+    /** Reasoning effort; allowed values depend on the model (guide.get_settings reasoning.allowed). */
+    reasoning: GuideReasoningEffort.optional(),
+    /** Layer to write: venue (default), client (all venues of this client) or all_venues. */
+    scope: GuideSettingScope.default('venue'),
+    reason: z.string().trim().min(1).max(300).optional(),
+    /** That layer's revision from guide.get_settings layers. Omitted means the current state. */
+    expectedRevision: GuestModelExpectedRevision,
+  }).refine(
+    (value) =>
+      value.model !== undefined || value.fast !== undefined || value.reasoning !== undefined,
+    'Name at least one setting to change',
+  ),
+  'guide.propose_reset': writeInput({
+    ...venueScope,
+    /** Settings that should stop being set for this venue and inherit their default again. */
+    settings: z.array(GuideSettingKey).min(1).max(GUIDE_SETTING_KEYS.length),
+    scope: GuideSettingScope.default('venue'),
     reason: z.string().trim().min(1).max(300).optional(),
     expectedRevision: GuestModelExpectedRevision,
   }),
@@ -3898,6 +3970,99 @@ export const OPERATOR_MCP_OUTPUTS = {
         .max(10),
     })
     .strict(),
+  'guide.get_settings': z
+    .object({
+      tenantId: Identifier,
+      venueId: Identifier,
+      venueName: z.string().max(300),
+      /** Venue override revision; pass as expectedRevision to refuse a change made since. */
+      revision: z.number().int().positive().nullable(),
+      /** Fingerprint of the effective model settings; guide.inspect_turn shows the one an answer ran with. */
+      settingsFingerprint: z.string().max(40),
+      /** Revision of each writable layer (null when nothing is stored there). */
+      layers: z
+        .object({
+          venue: z.number().int().positive().nullable(),
+          client: z.number().int().positive().nullable(),
+          allVenues: z.number().int().positive().nullable(),
+        })
+        .strict(),
+      settings: z
+        .array(
+          z
+            .object({
+              key: z.string().max(40),
+              label: z.string().max(80),
+              /** Effective value now, as plain text ("Luna", "on", "high", "BRIEF"). */
+              value: z.string().max(200),
+              source: GuideSettingSource,
+              sourceDetail: z.string().max(300),
+              /** Choices valid with the current model; empty when the value is not a choice. */
+              allowed: z.array(z.string().max(80)).max(20),
+              /** The tool that changes it, when not guide.propose_settings. */
+              changeWith: z.string().max(80),
+              /** Values set on this venue itself (null when it inherits). */
+              venueValue: z.string().max(200).nullable(),
+              /** Value set for every venue of this client (null when unset). */
+              clientValue: z.string().max(200).nullable(),
+              /** Value set as the Torchiko default for all venues (null when unset). */
+              allVenuesValue: z.string().max(200).nullable(),
+            })
+            .strict(),
+        )
+        .max(30),
+      modelChoices: z
+        .array(
+          z
+            .object({
+              modelKey: OperatorGuestModelKey,
+              title: z.string().max(80),
+              description: z.string().max(300),
+              available: z.boolean(),
+              current: z.boolean(),
+              fastAllowed: z.boolean(),
+              reasoningAllowed: z.array(z.string().max(16)).max(8),
+              acceptsPhotos: z.boolean(),
+            })
+            .strict(),
+        )
+        .max(12),
+      howToChange: z.array(z.string().max(300)).max(10),
+    })
+    .strict(),
+  'guide.inspect_turn': z
+    .object({
+      tenantId: Identifier,
+      venueId: Identifier,
+      sessionId: Identifier.nullable(),
+      turnSequence: z.number().int().nullable(),
+      turnId: z.string().max(191).nullable(),
+      completedAt: IsoDateTime.nullable(),
+      /** `recorded` = this turn stored what ran; `not_recorded` = older turn or a fallback answer. */
+      state: z.enum(['recorded', 'not_recorded', 'no_turn']),
+      runtime: z
+        .object({
+          modelKey: z.string().max(100),
+          provider: z.string().max(32),
+          model: z.string().max(100),
+          fallbackUsed: z.boolean(),
+          requestedTier: z.string().max(16),
+          /** What the provider reported, or "not reported by provider". */
+          providerTier: z.string().max(64),
+          fastConfirmed: z.enum(['confirmed', 'not_confirmed', 'standard_served', 'not_requested']),
+          reasoningEffort: z.string().max(16),
+          tools: z.array(z.string().max(120)).max(8),
+          sources: z.array(z.string().max(191)).max(24),
+          /** Equals guide.get_settings settingsFingerprint when the answer ran with current settings. */
+          settingsVersion: z.string().max(100).nullable(),
+          /** True when the answer ran with the venue's settings as they are now. */
+          matchesCurrentSettings: z.boolean(),
+        })
+        .strict()
+        .nullable(),
+      note: z.string().max(500),
+    })
+    .strict(),
   'venues.get_guest_model': z
     .object({
       tenantId: Identifier,
@@ -4829,6 +4994,8 @@ export const OPERATOR_MCP_OUTPUTS = {
   'venues.propose_publish': OperatorWriteResult,
   'venues.propose_guest_model': OperatorWriteResult,
   'venues.propose_guest_model_reset': OperatorWriteResult,
+  'guide.propose_settings': OperatorWriteResult,
+  'guide.propose_reset': OperatorWriteResult,
   'reports.propose_generate': OperatorWriteResult,
   'reports.propose_publish': OperatorWriteResult,
   'routines.propose_create': OperatorWriteResult,
@@ -5157,6 +5324,20 @@ const seeds: readonly Seed[] = [
     'venues.get_guest_model',
     'Get visitor chat model',
     `Read which AI model answers this venue's visitor chat, where that choice comes from (platform default, deployment default, workload, client or venue override), the venue override revision, and the allowed choices with a one-line description each. Sol + Fast is the recommended default.${READ}`,
+    'venues:read',
+    'venue',
+  ],
+  [
+    'guide.get_settings',
+    'Get guide settings',
+    `Start here for "what can I change for this venue?" and "what is it using now?". Lists every guide setting for one venue (model, Fast, reasoning, voice, answer depth, web search and other lookups) with its effective value, where that value comes from (Torchiko default, client default or this venue), the choices valid for the current model, and the tool that changes it. Also returns revision for guide.propose_settings.${READ}`,
+    'venues:read',
+    'venue',
+  ],
+  [
+    'guide.inspect_turn',
+    'Inspect what an answer used',
+    `Answer "did the next answer actually use my settings?". Reads one completed visitor answer (default: the venue's latest) and reports the model that ran, the tier requested and the tier the provider reported (Fast is "confirmed" only when the provider said so), reasoning effort, tools invoked and the venue records used. Visitor text is not returned. Older turns and fallback answers report not_recorded.${READ}`,
     'venues:read',
     'venue',
   ],
@@ -5944,6 +6125,22 @@ const seeds: readonly Seed[] = [
     'venues:propose',
     'venue',
     'venues.guest-model-reset',
+  ],
+  [
+    'guide.propose_settings',
+    'Change guide settings',
+    `Change one or more guide settings in a single atomic step: model, fast (true/false) and reasoning. scope "venue" (default) changes one venue, "client" sets the default for every venue of that client, "all_venues" sets the Torchiko default (all-tenant grant only). The whole combination is checked against what the resulting model supports before anything is saved; an unsupported combination is refused with the allowed values. Takes effect on the next visitor message, including in open conversations. Undo with operator.propose_revert on this proposal or guide.propose_reset. Pass revision from guide.get_settings as expectedRevision to refuse a change made since.${PROPOSE}`,
+    'venues:propose',
+    'venue',
+    'guide.settings',
+  ],
+  [
+    'guide.propose_reset',
+    'Reset guide settings to default',
+    `Stop setting the named settings (model, fast, reasoning) at one layer (scope venue, client or all_venues) so each inherits the next layer down again. Other settings stay. Changes nothing for settings the venue does not set.${PROPOSE}`,
+    'venues:propose',
+    'venue',
+    'guide.settings-reset',
   ],
   [
     'reports.propose_generate',

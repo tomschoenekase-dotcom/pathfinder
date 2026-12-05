@@ -13,6 +13,7 @@ import {
   configurationValuesFromRow,
   guestChatDeploymentDefaultModelKey,
   resolveRuntimeAiWorkloadConfiguration,
+  type AiConfigurationScope,
 } from '@pathfinder/db'
 
 import { providerHasExecutionKey } from '../routers/admin/ai-provider-connections'
@@ -93,6 +94,10 @@ export const guestModelOverrideSelect = {
   maxOutputTokensSet: true,
   requestBudgetCeilingE8Usd: true,
   requestBudgetCeilingE8UsdSet: true,
+  serviceTier: true,
+  serviceTierSet: true,
+  reasoningEffort: true,
+  reasoningEffortSet: true,
   unsafeChangesEnabled: true,
   isTombstone: true,
   reason: true,
@@ -113,6 +118,26 @@ export async function readVenueGuestModelOverride(
 ): Promise<GuestModelOverrideRow | null> {
   return (await database.aiScopedWorkloadConfigurationOverride.findFirst({
     where: { tenantId, venueScopeKey: venueId, workloadId: GUEST_CHAT_WORKLOAD },
+    select: guestModelOverrideSelect,
+  })) as GuestModelOverrideRow | null
+}
+
+/** The stored guest-chat override row of one layer (venue, client or all venues), if any. */
+export async function readGuideLayerOverride(
+  database: OperatorDatabase,
+  scope: AiConfigurationScope,
+): Promise<GuestModelOverrideRow | null> {
+  if (scope.level === 'WORKLOAD')
+    return (await database.aiWorkloadConfigurationOverride.findFirst({
+      where: { workloadId: scope.workloadId },
+      select: guestModelOverrideSelect,
+    })) as GuestModelOverrideRow | null
+  return (await database.aiScopedWorkloadConfigurationOverride.findFirst({
+    where: {
+      tenantId: scope.tenantId,
+      venueScopeKey: scope.level === 'CLIENT' ? '__client__' : scope.venueId,
+      workloadId: scope.workloadId,
+    },
     select: guestModelOverrideSelect,
   })) as GuestModelOverrideRow | null
 }

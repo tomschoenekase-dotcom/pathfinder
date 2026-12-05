@@ -250,6 +250,15 @@ function reasoningEffort(model: string): 'none' | 'minimal' | 'low' {
   return 'minimal'
 }
 
+/** The processing tier the provider says it used, or null when it did not say. */
+export function providerReportedServiceTier(response: { service_tier?: unknown }): string | null {
+  return typeof response.service_tier === 'string' &&
+    response.service_tier.length > 0 &&
+    response.service_tier.length <= 64
+    ? response.service_tier
+    : null
+}
+
 function promptInput(
   provider: AiTextProviderId,
   model: string,
@@ -431,6 +440,7 @@ export async function createOpenAiTextResponse(params: {
   usage: AiTokenUsage
   incomplete?: boolean
   serviceTier?: LocalLunaTierReceipt
+  providerServiceTier?: string | null
 }> {
   const submittedParams = params
   assertLocalSol(!(params.localSolEvaluation && params.localCorpusEvaluation))
@@ -657,6 +667,7 @@ export async function createOpenAiTextResponse(params: {
     : undefined
   return {
     ...(serviceTier ? { serviceTier } : {}),
+    providerServiceTier: tier,
     ...(incomplete ? { incomplete: true as const } : {}),
     text,
     usage: tokenUsage(response.usage, hasExplicitBreakpoint(prompt)),
@@ -672,7 +683,12 @@ export async function createOpenAiTextStream(params: {
   onTextDelta: (delta: string) => void | Promise<void>
   invocationProfile?: LocalLunaPlannerProfile
   signal?: AbortSignal
-}): Promise<{ text: string; usage: AiTokenUsage; incomplete?: boolean }> {
+}): Promise<{
+  text: string
+  usage: AiTokenUsage
+  incomplete?: boolean
+  providerServiceTier?: string | null
+}> {
   if (params.invocationProfile !== undefined)
     assertLocalLunaPlannerProfile(params.invocationProfile, params.spec, {
       maxAttempts: 1,
@@ -744,6 +760,7 @@ export async function createOpenAiTextStream(params: {
     streamedText.trim()
   return {
     ...(incomplete ? { incomplete: true as const } : {}),
+    providerServiceTier: providerReportedServiceTier(completedResponse),
     text: finalText,
     usage: tokenUsage(completedResponse.usage, hasExplicitBreakpoint(prompt)),
   }

@@ -214,6 +214,8 @@ export {
   GuestChatPreDispatchFailureCode,
   GuestChatProviderOutcomeCode,
   GuestChatReplayMetadata,
+  GuestTurnRuntimeSchema,
+  type GuestTurnRuntime,
   GuestEvidenceStateSchema,
   GuestPlaceIdentityPending,
   GuestChatTurnActionError,

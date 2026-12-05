@@ -36,6 +36,7 @@ import { venueSourceReadTools } from './venue-sources'
 import { sourceConnectionReadTools } from './source-connections'
 import { venueReadTools } from './venues'
 import { guestModelReadTools } from './guest-model'
+import { guideSettingsReadTools } from './guide-settings'
 import { attentionReadTools } from './attention'
 import { evidenceReadTools } from './evidence'
 
@@ -60,6 +61,7 @@ export const OPERATOR_READ_TOOLS: readonly OperatorReadTool[] = [
   ...accessReadTools,
   ...venueReadTools,
   ...guestModelReadTools,
+  ...guideSettingsReadTools,
   ...venueBotConfigurationReadTools,
   venueAiConfigurationReadTool,
   venueDistributionReadTool,
