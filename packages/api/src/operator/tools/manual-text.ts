@@ -3,7 +3,7 @@
  * filesystem at runtime (a Next standalone bundle does not ship docs/). A test keeps this equal to
  * the docs file; edit the docs file first, then update this constant to match.
  */
-export const OPERATOR_MANUAL_VERSION = 'torchiko-operator-manual-v22'
+export const OPERATOR_MANUAL_VERSION = 'torchiko-operator-manual-v23'
 
 export const OPERATOR_MANUAL_TEXT = [
   '# Operator manual',
@@ -415,7 +415,7 @@ export const OPERATOR_MANUAL_TEXT = [
   '',
   '`venues.get_live_data` lists every live data feed of a venue (sports scores, ride status, other JSON feeds) with endpoint, field mapping, poll interval, freshness budget, whether each is on, what a visitor would be told now (`liveState`: fresh, stale, unavailable or unknown) and the last fetch and test outcome. `policy` says whether the guide may use live feeds at this venue.',
   '',
-  '`venues.propose_live_data` adds, changes or turns a feed on or off. `action: create` takes a complete `connector` (name, kind, provider, lowercase resourceId, resourceLabel, endpointUrl, mapping, pollIntervalSeconds, freshnessBudgetSeconds, timezone); a new feed is always created off. `update` takes `connectorId`, `expectedUpdatedAt` and only the `changes`; a new mapping or endpoint clears the stored value until the next fetch. `enable` starts fetching and `disable` stops it and removes the feed from answers at once. The endpoint must be HTTPS on a platform-approved host with no credentials in it, and the mapping must give every field the kind needs; otherwise the proposal is refused before it is recorded. Feeds are never deleted here. A revert restores the changed fields, undoes on or off, or turns a new feed off. Reviewed source connections are not feeds: use `venues.list_source_connections` and `venues.propose_source_connection`.',
+  '`venues.propose_live_data` adds, changes or turns a feed on or off. `action: create` takes a complete `connector` (name, kind, provider, lowercase resourceId, resourceLabel, endpointUrl, mapping, pollIntervalSeconds, freshnessBudgetSeconds, timezone); a new feed is always created off. `update` takes `connectorId`, `expectedUpdatedAt` and only the `changes`; a new mapping or endpoint clears the stored value until the next fetch. `enable` starts fetching and `disable` stops it and removes the feed from answers at once. `test` (with `connectorId` only) queues one fetch, also while the feed is off; read `venues.get_live_data` a few seconds later and check `lastTest` before enabling. Tests are limited to one every 30 seconds per feed and have nothing to revert. The endpoint must be HTTPS on a platform-approved host with no credentials in it, and the mapping must give every field the kind needs; otherwise the proposal is refused before it is recorded. Feeds are never deleted here. A revert restores the changed fields, undoes on or off, or turns a new feed off. Reviewed source connections are not feeds: use `venues.list_source_connections` and `venues.propose_source_connection`.',
   '',
   '## Guest engagement questions',
   '',

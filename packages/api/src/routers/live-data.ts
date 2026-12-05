@@ -6,9 +6,7 @@ import {
   LiveDataConnectorActionError,
   setLiveDataConnectorEnabledAction,
   updateLiveDataConnectorAction,
-  writeAuditLogStrict,
 } from '@pathfinder/db'
-import { enqueueLiveDataPoll } from '@pathfinder/jobs'
 
 import { router } from '../core'
 import { resolveGuestKnowledgePolicy } from '../lib/guest-knowledge-policy'
@@ -17,6 +15,8 @@ import {
   LiveDataEndpointError,
   liveDataConnectorDto,
   liveDataConnectorSelect,
+  LiveDataTestCooldownError,
+  requestLiveDataConnectorTest,
   type LiveDataConnectorRow,
 } from '../lib/live-data-connectors'
 import { requireRole } from '../middleware/require-role'
@@ -48,6 +48,8 @@ async function connectorAction<T>(step: () => T | Promise<T>): Promise<T> {
       throw new TRPCError({ code: ACTION_ERROR_CODE[error.code], message: error.message })
     if (error instanceof LiveDataEndpointError)
       throw new TRPCError({ code: 'BAD_REQUEST', message: error.message })
+    if (error instanceof LiveDataTestCooldownError)
+      throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: error.message })
     throw error
   }
 }
@@ -163,45 +165,15 @@ export const liveDataRouter = router({
   test: tenantProcedure
     .use(requireRole('MANAGER'))
     .input(LiveDataConnectorIdInput)
-    .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.session.activeTenantId
-      const existing = await ctx.db.liveDataConnector.findFirst({
-        where: { id: input.connectorId, tenantId },
-        select: { id: true, venueId: true, lastTestAt: true, provider: true },
-      })
-      if (!existing) throw new TRPCError({ code: 'NOT_FOUND', message: 'Connector not found.' })
-      if (existing.provider === 'source_connection_v1') {
-        throw new TRPCError({
-          code: 'FORBIDDEN',
-          message: 'Use source connection preview to test this source.',
+    .mutation(({ ctx, input }) =>
+      connectorAction(async () => {
+        const result = await requestLiveDataConnectorTest(ctx.db, {
+          tenantId: ctx.session.activeTenantId,
+          connectorId: input.connectorId,
+          actor: actor(ctx),
+          now: new Date(),
         })
-      }
-      const now = new Date()
-      if (
-        existing.lastTestAt &&
-        now.getTime() - existing.lastTestAt.getTime() < LIVE_DATA_LIMITS.testCooldownSeconds * 1000
-      ) {
-        throw new TRPCError({
-          code: 'TOO_MANY_REQUESTS',
-          message: `Wait ${LIVE_DATA_LIMITS.testCooldownSeconds} seconds between tests.`,
-        })
-      }
-      await writeAuditLogStrict(
-        {
-          tenantId,
-          actorId: ctx.session.userId,
-          actorRole: ctx.session.role,
-          action: 'live-data-connector.test-requested',
-          targetType: 'LiveDataConnector',
-          targetId: existing.id,
-          afterState: { venueId: existing.venueId },
-        },
-        ctx.db,
-      )
-      await enqueueLiveDataPoll(
-        { tenantId, venueId: existing.venueId, connectorId: existing.id, mode: 'test' },
-        now,
-      )
-      return { id: existing.id, queued: true }
-    }),
+        return { id: result.id, queued: true }
+      }),
+    ),
 })

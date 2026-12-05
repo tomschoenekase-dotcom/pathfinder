@@ -1,10 +1,18 @@
 import {
   buildLiveDataResult,
   checkLiveDataEndpoint,
+  LIVE_DATA_LIMITS,
+  LIVE_DATA_SOURCE_CONNECTION_PROVIDER,
   isLiveDataHostAllowed,
   parseLiveDataHostAllowlist,
 } from '@pathfinder/contracts/live-data'
-import { LIVE_DATA_ENUM_TO_KIND, type LiveDataEndpoint } from '@pathfinder/db'
+import {
+  LIVE_DATA_ENUM_TO_KIND,
+  LiveDataConnectorActionError,
+  writeAuditLogStrict,
+  type LiveDataEndpoint,
+} from '@pathfinder/db'
+import { enqueueLiveDataPoll } from '@pathfinder/jobs'
 
 /**
  * Live-data connector reads and the endpoint check shared by the dashboard router and the
@@ -153,4 +161,85 @@ export function checkedLiveDataEndpoint(rawUrl: string): LiveDataEndpoint {
       'This host is not on the platform live-data allowlist. Ask Torchiko to approve it.',
     )
   return { url: check.url.toString(), host: check.host }
+}
+
+/** A test fetch was requested again within the cooldown; nothing was queued. */
+export class LiveDataTestCooldownError extends Error {
+  readonly code = 'LIVE_DATA_TEST_COOLDOWN'
+  constructor() {
+    super(`Wait ${LIVE_DATA_LIMITS.testCooldownSeconds} seconds between tests.`)
+  }
+}
+
+type TestClient = Parameters<typeof writeAuditLogStrict>[1] & {
+  liveDataConnector: {
+    findFirst: (args: {
+      where: { id: string; tenantId: string; venueId?: string }
+      select: { id: true; venueId: true; lastTestAt: true; provider: true }
+    }) => Promise<{
+      id: string
+      venueId: string
+      lastTestAt: Date | null
+      provider: string
+    } | null>
+  }
+}
+
+/**
+ * Queues one worker-side test fetch. The result lands on the connector as lastTest (never in a
+ * visitor answer) and works whether the feed is on or off, so a feed can be checked before it is
+ * enabled. Shared by the dashboard and the operator MCP.
+ */
+export async function requestLiveDataConnectorTest(
+  client: TestClient,
+  input: Readonly<{
+    tenantId: string
+    connectorId: string
+    venueId?: string
+    actor: Readonly<{ id: string; role: string }>
+    now: Date
+  }>,
+) {
+  const existing = await client.liveDataConnector.findFirst({
+    where: {
+      id: input.connectorId,
+      tenantId: input.tenantId,
+      ...(input.venueId !== undefined ? { venueId: input.venueId } : {}),
+    },
+    select: { id: true, venueId: true, lastTestAt: true, provider: true },
+  })
+  if (!existing) throw new LiveDataConnectorActionError('NOT_FOUND', 'Connector not found.')
+  if (existing.provider === LIVE_DATA_SOURCE_CONNECTION_PROVIDER)
+    throw new LiveDataConnectorActionError(
+      'FORBIDDEN',
+      'Use source connection preview to test this source.',
+    )
+  if (
+    existing.lastTestAt &&
+    input.now.getTime() - existing.lastTestAt.getTime() <
+      LIVE_DATA_LIMITS.testCooldownSeconds * 1000
+  )
+    throw new LiveDataTestCooldownError()
+  await writeAuditLogStrict(
+    {
+      tenantId: input.tenantId,
+      actorId: input.actor.id,
+      actorRole: input.actor.role,
+      action: 'live-data-connector.test-requested',
+      targetType: 'LiveDataConnector',
+      targetId: existing.id,
+      afterState: { venueId: existing.venueId },
+    },
+    client,
+  )
+  await enqueueLiveDataPoll(
+    {
+      tenantId: input.tenantId,
+      venueId: existing.venueId,
+      connectorId: existing.id,
+      mode: 'test',
+    },
+    input.now,
+  )
+  return { id: existing.id, venueId: existing.venueId, queued: true as const }
 }

@@ -1963,8 +1963,11 @@ export const OPERATOR_MCP_INPUTS = {
   }),
   'venues.propose_live_data': writeInput({
     ...venueScope,
-    /** create adds a feed (always disabled); update changes fields; enable and disable start or stop it. */
-    action: z.enum(['create', 'update', 'enable', 'disable']),
+    /**
+     * create adds a feed (always disabled); update changes fields; enable and disable start or stop
+     * it; test queues one fetch whose outcome shows as lastTest in venues.get_live_data.
+     */
+    action: z.enum(['create', 'update', 'enable', 'disable', 'test']),
     connectorId: Identifier.optional(),
     /** The connector's updatedAt from venues.get_live_data; required for every change to an existing feed. */
     expectedUpdatedAt: IsoDateTime.optional(),
@@ -1999,7 +2002,7 @@ export const OPERATOR_MCP_INPUTS = {
     }
     if (input.connectorId === undefined)
       issue('connectorId', `connectorId is required to ${input.action}`)
-    if (input.expectedUpdatedAt === undefined)
+    if (input.expectedUpdatedAt === undefined && input.action !== 'test')
       issue('expectedUpdatedAt', 'Changing an existing feed needs its current updatedAt')
     if (input.action === 'update' && (!input.changes || Object.keys(input.changes).length === 0))
       issue('changes', 'changes needs at least one field when action is update')
@@ -6428,7 +6431,7 @@ const seeds: readonly Seed[] = [
   [
     'venues.propose_live_data',
     'Propose live data feed',
-    `Propose adding a live data feed (created off), changing its fields, or turning it on or off. The endpoint must be HTTPS on a platform-approved host and carry no credentials; the mapping must give every field the feed kind needs. Revertible: an update is restored, on and off undo each other, a new feed is turned off.${PROPOSE}`,
+    `Propose adding a live data feed (created off), changing its fields, turning it on or off, or test-fetching it (works while off; the outcome shows as lastTest in venues.get_live_data). The endpoint must be HTTPS on a platform-approved host and carry no credentials; the mapping must give every field the feed kind needs. Revertible: an update is restored, on and off undo each other, a new feed is turned off.${PROPOSE}`,
     'venues:propose',
     'venue',
     'venues.live-data',

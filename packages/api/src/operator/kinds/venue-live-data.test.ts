@@ -5,13 +5,18 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   update: vi.fn(),
   setEnabled: vi.fn(),
+  enqueue: vi.fn(),
+  audit: vi.fn(),
 }))
+
+vi.mock('@pathfinder/jobs', () => ({ enqueueLiveDataPoll: mocks.enqueue }))
 
 vi.mock('@pathfinder/db', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@pathfinder/db')>()),
   createLiveDataConnectorAction: mocks.create,
   updateLiveDataConnectorAction: mocks.update,
   setLiveDataConnectorEnabledAction: mocks.setEnabled,
+  writeAuditLogStrict: mocks.audit,
 }))
 
 import { OperatorCapability } from '@pathfinder/contracts/operator-mcp'
@@ -283,5 +288,52 @@ describe('venues.live-data', () => {
     const call = mocks.update.mock.calls[0]![0]
     expect(call.expectedUpdatedAt).toEqual(new Date(UPDATED))
     expect(call.changes).toEqual({ name: 'Old name', pollIntervalSeconds: 60 })
+  })
+
+  it('queues a test fetch without a version and records who asked', async () => {
+    const args = venueLiveDataKind.parse({ ...base, action: 'test', connectorId: FEED })
+    expect(await venueLiveDataKind.targetVersion(args, ctx(venueDb()))).toBeNull()
+    const outcome = await venueLiveDataKind.apply(
+      args,
+      apply(venueDb(() => ({ ...row(), lastTestAt: null, venueId: VENUE }))),
+    )
+    expect(mocks.enqueue.mock.calls[0]![0]).toEqual({
+      tenantId: TENANT,
+      venueId: VENUE,
+      connectorId: FEED,
+      mode: 'test',
+    })
+    expect(mocks.audit.mock.calls[0]![0]).toMatchObject({
+      action: 'live-data-connector.test-requested',
+      actorId: 'user_owner',
+    })
+    expect(outcome.result).toMatchObject({ testQueued: true })
+  })
+
+  it('refuses a test inside the cooldown and has nothing to revert', async () => {
+    const args = venueLiveDataKind.parse({ ...base, action: 'test', connectorId: FEED })
+    await expect(
+      venueLiveDataKind.apply(
+        args,
+        apply(
+          venueDb(() => ({
+            ...row(),
+            lastTestAt: new Date(NOW.getTime() - 5_000),
+            venueId: VENUE,
+          })),
+        ),
+      ),
+    ).rejects.toMatchObject({ code: 'LIVE_DATA_INVALID' })
+    expect(mocks.enqueue).not.toHaveBeenCalled()
+    await expect(
+      venueLiveDataKind.revert!(
+        stored({ ...base, action: 'test', connectorId: FEED }, null, {
+          connectorId: FEED,
+          enabled: false,
+          updatedAt: UPDATED,
+        }),
+        apply(venueDb()),
+      ),
+    ).rejects.toMatchObject({ code: 'LIVE_DATA_INVALID' })
   })
 })

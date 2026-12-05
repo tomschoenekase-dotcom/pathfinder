@@ -10,7 +10,11 @@ import {
   type LiveDataConnectorChanges,
 } from '@pathfinder/db'
 
-import { checkedLiveDataEndpoint } from '../../lib/live-data-connectors'
+import {
+  checkedLiveDataEndpoint,
+  LiveDataTestCooldownError,
+  requestLiveDataConnectorTest,
+} from '../../lib/live-data-connectors'
 import type { OperatorDatabase } from '../audit'
 import { assertVenueInGrant, OperatorNotFoundError } from '../grants'
 import {
@@ -47,6 +51,7 @@ async function guard<T>(step: () => Promise<T>): Promise<T> {
       if (error.code === 'STALE') throw new OperatorStaleError(error.message)
       throw new LiveDataInputError(error.message)
     }
+    if (error instanceof LiveDataTestCooldownError) throw new LiveDataInputError(error.message)
     throw error
   }
 }
@@ -243,6 +248,7 @@ export const venueLiveDataKind: OperatorProposalKind<LiveDataArgs> = {
       update: 'Change live data feed',
       enable: 'Turn on live data feed (starts fetching)',
       disable: 'Turn off live data feed (visitors stop seeing it)',
+      test: 'Test-fetch live data feed (nothing changes for visitors)',
     }[args.action],
     lines: describeLines(args),
   }),
@@ -273,6 +279,21 @@ export const venueLiveDataKind: OperatorProposalKind<LiveDataArgs> = {
       return feedOutcome(context, tenantId, venueId, created.id)
     }
     const connectorId = args.connectorId!
+    if (args.action === 'test') {
+      await guard(() =>
+        requestLiveDataConnectorTest(context.database, {
+          tenantId,
+          venueId,
+          connectorId,
+          actor: actorOf(context),
+          now: context.now,
+        }),
+      )
+      return feedOutcome(context, tenantId, venueId, connectorId, {
+        testQueued: true,
+        next: 'Read venues.get_live_data in a few seconds; lastTest shows the outcome.',
+      })
+    }
     const expectedUpdatedAt = args.expectedUpdatedAt!
     if (args.action === 'update')
       return updateFeed(context, tenantId, venueId, connectorId, expectedUpdatedAt, args.changes!)
@@ -293,6 +314,8 @@ export const venueLiveDataKind: OperatorProposalKind<LiveDataArgs> = {
     const venueId = original.targetVenueId
     if (!after || !tenantId || !venueId)
       throw new OperatorStaleError('The original snapshot is incomplete.')
+    if (input.parse(original.args).action === 'test')
+      throw new LiveDataInputError('A test fetch changed nothing, so there is nothing to revert.')
     if (!before || before.enabled !== after.enabled)
       return setFeedEnabled(
         context,
