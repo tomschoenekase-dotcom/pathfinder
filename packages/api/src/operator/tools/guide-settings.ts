@@ -230,7 +230,7 @@ const guideGetSettings: OperatorReadTool = {
         knowledge ? `${liveConnectors} active` : 'unknown',
         liveConnectors > 0 ? 'VENUE' : 'NOT_CONFIGURED',
         {
-          changeWith: 'venues.propose_source_connection',
+          changeWith: 'venues.propose_live_data or venues.propose_source_connection',
         },
       ),
       setting(
