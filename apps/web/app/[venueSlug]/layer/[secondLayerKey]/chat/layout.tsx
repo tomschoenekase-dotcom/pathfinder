@@ -4,6 +4,7 @@ import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
 
 import { appRouter, createTRPCContext } from '@pathfinder/api'
+import { EmployeeAuthBoundary } from '../../../../../components/EmployeeAuthBoundary'
 import { VenueTemporarilyUnavailable } from '../../../../../components/VenueTemporarilyUnavailable'
 import { classifyPublicVenueLookupError } from '../../../../../lib/public-venue-error'
 import { TRPCProvider } from '../../../../../lib/trpc'
@@ -58,5 +59,9 @@ export default async function SecondLayerChatLayout({ children, params }: Props)
     if (failure === 'temporarily-unavailable') return <VenueTemporarilyUnavailable />
     throw error
   }
-  return <TRPCProvider scopeKey={`venue:${venueSlug}:second-layer`}>{children}</TRPCProvider>
+  return (
+    <EmployeeAuthBoundary>
+      <TRPCProvider scopeKey={`venue:${venueSlug}:second-layer`}>{children}</TRPCProvider>
+    </EmployeeAuthBoundary>
+  )
 }
