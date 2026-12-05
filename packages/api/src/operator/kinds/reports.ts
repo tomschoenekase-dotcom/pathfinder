@@ -1,6 +1,10 @@
 import type { JsonValue } from '@pathfinder/contracts/mcp-v0'
 import { OPERATOR_MCP_INPUTS } from '@pathfinder/contracts/operator-mcp'
-import { publishWeeklyReportAction, WeeklyReportActionError } from '@pathfinder/db'
+import {
+  publishWeeklyReportAction,
+  updateWeeklyReportConfigurationAction,
+  WeeklyReportActionError,
+} from '@pathfinder/db'
 import { enqueueGenerationDispatchKick } from '@pathfinder/jobs'
 
 import { logger } from '@pathfinder/config/logger'
@@ -16,6 +20,7 @@ import {
   type OperatorApplyContext,
   type OperatorKindContext,
   type OperatorProposalKind,
+  type StoredOperatorProposal,
 } from '../proposals'
 import { classifyGeneratingReport } from '../report-generation'
 import { readReportJobs } from '../tools/reports'
@@ -339,4 +344,97 @@ export const reportsPublishKind: OperatorProposalKind<PublishArgs> = {
   },
 }
 
-export const REPORT_KINDS = [reportsGenerateKind, reportsPublishKind]
+// ---------------------------------------------------------------------------
+// venue configuration (reports on or off)
+// ---------------------------------------------------------------------------
+
+const configurationInput = OPERATOR_MCP_INPUTS['reports.propose_configuration']
+type ConfigurationArgs = ReturnType<typeof configurationInput.parse>
+type ConfigurationState = { enabled: boolean; updatedAt: string | null }
+
+async function readConfiguration(
+  database: OperatorDatabase,
+  tenantId: string,
+  venueId: string,
+): Promise<ConfigurationState> {
+  const row = await database.venueReportConfiguration.findFirst({
+    where: { tenantId, venueId },
+    select: { enabled: true, updatedAt: true },
+  })
+  return { enabled: row?.enabled ?? false, updatedAt: row?.updatedAt.toISOString() ?? null }
+}
+
+async function writeConfiguration(
+  context: OperatorApplyContext,
+  tenantId: string,
+  venueId: string,
+  enabled: boolean,
+  expectedUpdatedAt: string | null,
+) {
+  try {
+    await updateWeeklyReportConfigurationAction(
+      {
+        tenantId,
+        venueId,
+        enabled,
+        expectedUpdatedAt: expectedUpdatedAt ? new Date(expectedUpdatedAt) : null,
+        actor: { type: 'HUMAN', id: context.actor.id, role: 'PLATFORM_ADMIN' },
+      },
+      context.database,
+    )
+  } catch (error) {
+    if (error instanceof WeeklyReportActionError) {
+      if (error.code === 'NOT_FOUND') throw new OperatorNotFoundError()
+      if (error.code === 'CONFLICT') throw new OperatorStaleError(error.message)
+    }
+    throw error
+  }
+  const after = await readConfiguration(context.database, tenantId, venueId)
+  return { result: { venueId, ...after }, after: after as unknown as JsonValue }
+}
+
+export const reportsConfigurationKind: OperatorProposalKind<ConfigurationArgs> = {
+  kind: 'reports.configuration',
+  tool: 'reports.propose_configuration',
+  capability: 'reports:propose',
+  parse: (raw) => configurationInput.parse(raw),
+  target: (args) => ({ tenantId: args.tenantId, venueId: args.venueId }),
+  authorize: (args, context: OperatorKindContext) =>
+    assertVenueInGrant(context.grant, args.tenantId, args.venueId, context.database),
+  targetVersion: async (args) =>
+    args.expectedUpdatedAt ? new Date(args.expectedUpdatedAt).toISOString() : null,
+  currentVersion: async (args, context) =>
+    (await readConfiguration(context.database, args.tenantId, args.venueId)).updatedAt,
+  describe: (args) => ({
+    title: args.enabled ? 'Turn weekly reports on' : 'Turn weekly reports off',
+    lines: [
+      args.enabled
+        ? 'Reports can then be generated for this venue. Each report is still its own decision.'
+        : 'No new report can be generated for this venue. Existing reports stay.',
+    ],
+  }),
+  snapshot: async (args, context) =>
+    (await readConfiguration(
+      context.database,
+      args.tenantId,
+      args.venueId,
+    )) as unknown as JsonValue,
+  apply: (args, context) =>
+    writeConfiguration(context, args.tenantId, args.venueId, args.enabled, args.expectedUpdatedAt),
+  revert: async (original: StoredOperatorProposal, context) => {
+    const before = original.beforeSnapshot as ConfigurationState | null
+    const after = original.afterSnapshot as ConfigurationState | null
+    if (!before || !after || !original.targetTenantId || !original.targetVenueId) {
+      throw new OperatorStaleError('The original snapshot is incomplete.')
+    }
+    return writeConfiguration(
+      context,
+      original.targetTenantId,
+      original.targetVenueId,
+      before.enabled,
+      after.updatedAt,
+    )
+  },
+}
+
+export const REPORT_KINDS = [reportsGenerateKind, reportsPublishKind, reportsConfigurationKind]

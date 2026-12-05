@@ -296,6 +296,7 @@ describe.skipIf(!enabled)(
           'venues.propose_operational_update_end',
           'reports.propose_generate',
           'reports.propose_publish',
+          'reports.propose_configuration',
           'routines.propose_create',
           'routines.propose_update',
           'routines.propose_enable',

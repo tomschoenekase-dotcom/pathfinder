@@ -50,6 +50,7 @@ export const OPERATOR_ALWAYS_ASK_KINDS: ReadonlySet<string> = new Set([
   // routine runs on its own and may message people or spend money.
   'reports.generate',
   'reports.publish',
+  'reports.configuration',
   'routines.enable',
   // A new customer conversation and a customer-visible reply: a person decides each time.
   'support.create-request',
@@ -68,7 +69,7 @@ export const OPERATOR_ALWAYS_ASK_KINDS: ReadonlySet<string> = new Set([
 /** Capabilities whose policy switch is locked to `ask` (they only carry always-ask kinds). */
 export const OPERATOR_LOCKED_CAPABILITIES: ReadonlySet<OperatorCapability> = new Set([
   'customers:propose',
-  // Both report kinds are always-ask, so the capability has no ask-optional kind to switch.
+  // Every report kind is always-ask, so the capability has no ask-optional kind to switch.
   'reports:propose',
   'operator:revert',
   // A plan's autonomy is derived from its steps; it has no switch of its own.

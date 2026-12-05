@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   publish: vi.fn(),
+  configure: vi.fn(),
   createRoutine: vi.fn(),
   setEnabled: vi.fn(),
   updateRoutine: vi.fn(),
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@pathfinder/db', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@pathfinder/db')>()),
   publishWeeklyReportAction: mocks.publish,
+  updateWeeklyReportConfigurationAction: mocks.configure,
   createAgentRoutineAction: mocks.createRoutine,
   setAgentRoutineEnabledAction: mocks.setEnabled,
   updateAgentRoutineDefinitionAction: mocks.updateRoutine,
@@ -32,7 +34,7 @@ import { AgentRoutineActionError, WeeklyReportActionError } from '@pathfinder/db
 import { isAlwaysAskKind, OPERATOR_LOCKED_CAPABILITIES } from '../autonomy'
 import { OperatorStaleError, previewDigestOf } from '../proposals'
 import { createOperatorRegistry } from '../registry'
-import { reportsGenerateKind, reportsPublishKind } from './reports'
+import { reportsConfigurationKind, reportsGenerateKind, reportsPublishKind } from './reports'
 import {
   routinesCreateKind,
   routinesDisableKind,
@@ -111,6 +113,7 @@ describe('registration and approval policy', () => {
     for (const tool of [
       'reports.propose_generate',
       'reports.propose_publish',
+      'reports.propose_configuration',
       'routines.propose_create',
       'routines.propose_update',
       'routines.propose_enable',
@@ -193,6 +196,69 @@ describe('reports.publish', () => {
     const first = previewDigestOf(reportsPublishKind, args, VERSION)
     expect(first).toBe(previewDigestOf(reportsPublishKind, args, VERSION))
     expect(first).not.toBe(previewDigestOf(reportsPublishKind, args, '2026-10-02T00:00:00.000Z'))
+  })
+})
+
+describe('reports.configuration', () => {
+  const args = { ...scope, enabled: true, expectedUpdatedAt: null, operationId: OP }
+  const stored = (enabled: boolean, updatedAt: string) => ({
+    venueReportConfiguration: { findFirst: () => ({ enabled, updatedAt: new Date(updatedAt) }) },
+  })
+
+  it('treats a never-configured venue as off at version null', async () => {
+    const { database } = fakeDb()
+    expect(await reportsConfigurationKind.currentVersion(args, ctx(database))).toBeNull()
+    expect(await reportsConfigurationKind.snapshot(args, ctx(database))).toEqual({
+      enabled: false,
+      updatedAt: null,
+    })
+  })
+
+  it('turns reports on through the canonical action with the approving person', async () => {
+    mocks.configure.mockResolvedValue({})
+    const { database } = fakeDb(stored(true, VERSION))
+    const outcome = await reportsConfigurationKind.apply(args, apply(database))
+    expect(outcome.result).toEqual({ venueId: VENUE, enabled: true, updatedAt: VERSION })
+    expect(mocks.configure.mock.calls[0]![0]).toMatchObject({
+      tenantId: TENANT,
+      venueId: VENUE,
+      enabled: true,
+      expectedUpdatedAt: null,
+      actor: { type: 'HUMAN', id: 'user_owner' },
+    })
+    expect(reportsConfigurationKind.describe(args).lines.join(' ')).toContain('its own decision')
+  })
+
+  it('turns a conflict into a stale rejection', async () => {
+    mocks.configure.mockRejectedValueOnce(new WeeklyReportActionError('CONFLICT', 'moved'))
+    const { database } = fakeDb()
+    await expect(reportsConfigurationKind.apply(args, apply(database))).rejects.toBeInstanceOf(
+      OperatorStaleError,
+    )
+  })
+
+  it('reverts to the recorded setting at the version it left behind', async () => {
+    mocks.configure.mockResolvedValue({})
+    const { database } = fakeDb(stored(false, '2026-10-01T00:00:09.000Z'))
+    const outcome = await reportsConfigurationKind.revert!(
+      {
+        id: 'p0',
+        kind: 'reports.configuration',
+        args,
+        beforeSnapshot: { enabled: false, updatedAt: null },
+        afterSnapshot: { enabled: true, updatedAt: VERSION },
+        result: null,
+        targetTenantId: TENANT,
+        targetVenueId: VENUE,
+        targetRef: null,
+      },
+      apply(database),
+    )
+    expect(mocks.configure.mock.calls[0]![0]).toMatchObject({
+      enabled: false,
+      expectedUpdatedAt: new Date(VERSION),
+    })
+    expect(outcome.result).toMatchObject({ enabled: false })
   })
 })
 

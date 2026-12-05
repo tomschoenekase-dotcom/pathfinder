@@ -253,9 +253,11 @@ export const OPERATOR_ALWAYS_ASK_TOOLS = [
   'support.propose_information_request',
   'support.propose_completion',
   'customers.propose_onboarding_questions',
-  // Generating spends model budget and publishing makes a report visible to the customer.
+  // Generating spends model budget and publishing makes a report visible to the customer. The
+  // on/off setting shares their locked capability, so it asks too.
   'reports.propose_generate',
   'reports.propose_publish',
+  'reports.propose_configuration',
   // A routine that runs on its own may message people or cost money, so each start is a decision.
   'routines.propose_enable',
   // Both open or continue a customer-visible conversation, so a person decides each time.
@@ -413,6 +415,7 @@ export const OPERATOR_WRITE_TOOL_NAMES = [
   'customers.propose_onboarding_questions',
   'reports.propose_generate',
   'reports.propose_publish',
+  'reports.propose_configuration',
   'routines.propose_create',
   'routines.propose_update',
   'routines.propose_enable',
@@ -1888,6 +1891,13 @@ export const OPERATOR_MCP_INPUTS = {
     reportId: Identifier,
     /** The `updatedAt` of the draft as read with reports.get. Any change since makes this stale. */
     expectedUpdatedAt: IsoDateTime,
+  }),
+  'reports.propose_configuration': writeInput({
+    ...venueScope,
+    /** Whether weekly reports can be generated for this venue. Generating still needs its own proposal. */
+    enabled: z.boolean(),
+    /** venueConfiguration.updatedAt from reports.get_status with venueId; null when never configured. */
+    expectedUpdatedAt: IsoDateTime.nullable(),
   }),
   'routines.propose_create': writeInput({
     ...venueScope,
@@ -4690,6 +4700,11 @@ export const OPERATOR_MCP_OUTPUTS = {
           disabled: z.number().int().nonnegative(),
         })
         .strict(),
+      /** With venueId: the venue's own setting, the version reports.propose_configuration expects. */
+      venueConfiguration: z
+        .object({ enabled: z.boolean(), updatedAt: IsoDateTime.nullable() })
+        .strict()
+        .optional(),
     })
     .strict(),
   'billing.get_status': z
@@ -5005,6 +5020,7 @@ export const OPERATOR_MCP_OUTPUTS = {
   'guide.propose_reset': OperatorWriteResult,
   'reports.propose_generate': OperatorWriteResult,
   'reports.propose_publish': OperatorWriteResult,
+  'reports.propose_configuration': OperatorWriteResult,
   'routines.propose_create': OperatorWriteResult,
   'routines.propose_update': OperatorWriteResult,
   'routines.propose_enable': OperatorWriteResult,
@@ -6164,6 +6180,14 @@ const seeds: readonly Seed[] = [
     'reports:propose',
     'venue',
     'reports.publish',
+  ],
+  [
+    'reports.propose_configuration',
+    'Propose weekly report setting',
+    `Propose turning weekly reports on or off for a venue at the observed configuration version. Turning them on spends nothing; each report is still generated and published by its own proposal. Revertible.${PROPOSE}`,
+    'reports:propose',
+    'venue',
+    'reports.configuration',
   ],
   [
     'routines.propose_create',

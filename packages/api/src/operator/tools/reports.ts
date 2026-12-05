@@ -105,7 +105,7 @@ const reportsGetStatus: OperatorReadTool = {
       tenantId: input.tenantId,
       ...(input.venueId ? { venueId: input.venueId } : {}),
     }
-    const [groups, latest, configurations, venueCount] = await Promise.all([
+    const [groups, latest, configurations, venueCount, venueConfiguration] = await Promise.all([
       context.database.weeklyReport.groupBy({ by: ['status'], where, _count: { _all: true } }),
       context.database.weeklyReport.findFirst({
         where,
@@ -120,6 +120,12 @@ const reportsGetStatus: OperatorReadTool = {
       input.venueId
         ? Promise.resolve(1)
         : context.database.venue.count({ where: { tenantId: input.tenantId } }),
+      input.venueId
+        ? context.database.venueReportConfiguration.findFirst({
+            where: { tenantId: input.tenantId, venueId: input.venueId },
+            select: { enabled: true, updatedAt: true },
+          })
+        : Promise.resolve(undefined),
     ])
     const reportCount = (status: string) =>
       groups.find((group) => group.status === status)?._count._all ?? 0
@@ -145,6 +151,14 @@ const reportsGetStatus: OperatorReadTool = {
         enabled: configCount(true),
         disabled: Math.max(0, venueCount - configCount(true)),
       },
+      ...(input.venueId
+        ? {
+            venueConfiguration: {
+              enabled: venueConfiguration?.enabled ?? false,
+              updatedAt: venueConfiguration?.updatedAt.toISOString() ?? null,
+            },
+          }
+        : {}),
     }
   },
 }

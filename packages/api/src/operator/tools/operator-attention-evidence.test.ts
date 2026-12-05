@@ -111,6 +111,7 @@ describe('catalog', () => {
       'operator.get_attention',
       'reports.propose_generate',
       'reports.propose_publish',
+      'reports.propose_configuration',
       'routines.propose_create',
       'routines.propose_update',
       'routines.propose_enable',
