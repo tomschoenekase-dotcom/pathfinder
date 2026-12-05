@@ -318,6 +318,10 @@ describe.skipIf(!enabled)(
           'venues.propose_distribution_change',
           'engagement.propose_question_create',
           'engagement.propose_question_update',
+          'guide.propose_settings',
+          'guide.propose_reset',
+          'venues.propose_recommendation_policy',
+          'venues.propose_catalog_priority',
         ].sort(),
       )
     })

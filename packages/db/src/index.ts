@@ -1388,6 +1388,16 @@ export type {
   NativeContentConvergencePhase,
 } from './helpers/native-venue-deployment-actions'
 export {
+  RecommendationActionError,
+  recommendationPolicySelect,
+  setVenueCatalogItemPriorityAction,
+  upsertVenueRecommendationPolicyAction,
+} from './helpers/venue-recommendation-actions'
+export type {
+  CatalogCommercialPriority,
+  RecommendationPolicyValues,
+} from './helpers/venue-recommendation-actions'
+export {
   getVenueBotConfigurationAction,
   updateVenueBotConfigurationAction,
   venueBotConfigurationSelect,

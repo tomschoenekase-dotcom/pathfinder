@@ -309,6 +309,7 @@ export const OPERATOR_READ_TOOL_NAMES = [
   'venues.get_guest_model',
   'guide.get_settings',
   'guide.inspect_turn',
+  'venues.get_recommendations',
   'appearance.get',
   'support.list',
   'operator.get_manual',
@@ -443,6 +444,8 @@ export const OPERATOR_WRITE_TOOL_NAMES = [
   'venues.propose_guest_model_reset',
   'guide.propose_settings',
   'guide.propose_reset',
+  'venues.propose_recommendation_policy',
+  'venues.propose_catalog_priority',
   'venues.propose_operational_update',
   'venues.propose_operational_update_schedule',
   'venues.propose_operational_update_end',
@@ -1082,6 +1085,7 @@ export const OPERATOR_MCP_INPUTS = {
   'venues.get_guest_link': readInput({ ...venueScope }),
   'venues.get_guest_model': readInput({ ...venueScope }),
   'guide.get_settings': readInput({ ...venueScope }),
+  'venues.get_recommendations': readInput({ ...venueScope }),
   'guide.inspect_turn': readInput({
     ...venueScope,
     /** Omit for the venue's most recent completed answer. */
@@ -1891,6 +1895,30 @@ export const OPERATOR_MCP_INPUTS = {
     reportId: Identifier,
     /** The `updatedAt` of the draft as read with reports.get. Any change since makes this stale. */
     expectedUpdatedAt: IsoDateTime,
+  }),
+  'venues.propose_recommendation_policy': writeInput({
+    ...venueScope,
+    /** policy.version from venues.get_recommendations; null when the venue has no policy yet. */
+    expectedVersion: z.number().int().min(1).nullable(),
+    enabled: z.boolean(),
+    /** Points (on a 0-100 usefulness scale) a HIGH-priority item may gain when ranking (0-10). */
+    maxBoost: z.number().int().min(0).max(10),
+    /** Unasked-for suggestions per visitor conversation (1-3). */
+    maxUnsolicitedPerSession: z.number().int().min(1).max(3).default(1),
+    /** Item facts older than this are not used to recommend. */
+    factMaxAgeDays: z.number().int().min(1).max(365).default(30),
+    /** Availability older than this is treated as unknown. */
+    availabilityMaxAgeHours: z.number().int().min(1).max(168).default(24),
+    /** When the policy stops applying on its own; null keeps it until changed. */
+    expiresAt: IsoDateTime.nullable().default(null),
+    /** Who at the venue owns these recommendations, as they want it shown to staff. */
+    ownerLabel: z.string().trim().min(1).max(200),
+  }),
+  'venues.propose_catalog_priority': writeInput({
+    ...venueScope,
+    itemId: Identifier,
+    /** Staff-only weighting. Visitors never see it, and it never overrides relevance or facts. */
+    priority: z.enum(['LOW', 'NORMAL', 'HIGH']),
   }),
   'reports.propose_configuration': writeInput({
     ...venueScope,
@@ -4047,6 +4075,45 @@ export const OPERATOR_MCP_OUTPUTS = {
       howToChange: z.array(z.string().max(300)).max(10),
     })
     .strict(),
+  'venues.get_recommendations': z
+    .object({
+      tenantId: Identifier,
+      venueId: Identifier,
+      venueName: z.string().max(300),
+      /** Null: recommendations are off because no policy exists. */
+      policy: z
+        .object({
+          version: z.number().int().positive(),
+          enabled: z.boolean(),
+          maxBoost: z.number().int(),
+          maxUnsolicitedPerSession: z.number().int(),
+          factMaxAgeDays: z.number().int(),
+          availabilityMaxAgeHours: z.number().int(),
+          expiresAt: IsoDateTime.nullable(),
+          expired: z.boolean(),
+          ownerLabel: z.string().max(200),
+          updatedAt: IsoDateTime,
+        })
+        .strict()
+        .nullable(),
+      items: z.array(
+        z
+          .object({
+            itemId: Identifier,
+            name: z.string().max(300),
+            category: z.string().max(100),
+            availability: z.string().max(40),
+            archived: z.boolean(),
+            commercialPriority: z.enum(['LOW', 'NORMAL', 'HIGH']),
+            lastVerifiedAt: IsoDateTime.nullable(),
+          })
+          .strict(),
+      ),
+      /** True when the venue has more items than listed here. */
+      truncated: z.boolean(),
+      howToChange: z.array(z.string().max(400)),
+    })
+    .strict(),
   'guide.inspect_turn': z
     .object({
       tenantId: Identifier,
@@ -5017,6 +5084,8 @@ export const OPERATOR_MCP_OUTPUTS = {
   'venues.propose_guest_model': OperatorWriteResult,
   'venues.propose_guest_model_reset': OperatorWriteResult,
   'guide.propose_settings': OperatorWriteResult,
+  'venues.propose_recommendation_policy': OperatorWriteResult,
+  'venues.propose_catalog_priority': OperatorWriteResult,
   'guide.propose_reset': OperatorWriteResult,
   'reports.propose_generate': OperatorWriteResult,
   'reports.propose_publish': OperatorWriteResult,
@@ -6164,6 +6233,29 @@ const seeds: readonly Seed[] = [
     'venues:propose',
     'venue',
     'guide.settings-reset',
+  ],
+  [
+    'venues.get_recommendations',
+    'Get venue recommendations',
+    `Shows whether a venue recommends items on its own, the policy limits (boost, unasked-for suggestions per visit, fact and availability freshness, expiry), and each catalog item with its staff-only priority. Returns policy.version for venues.propose_recommendation_policy.${READ}`,
+    'venues:read',
+    'venue',
+  ],
+  [
+    'venues.propose_recommendation_policy',
+    'Propose recommendation policy',
+    `Propose turning venue recommendations on or off and setting their limits, at the observed policy version (null creates the first policy). Revertible.${PROPOSE}`,
+    'venues:propose',
+    'venue',
+    'venues.recommendation-policy',
+  ],
+  [
+    'venues.propose_catalog_priority',
+    'Propose catalog item priority',
+    `Propose the staff-only priority (LOW, NORMAL, HIGH) of one active catalog item. Visitors never see it; it only breaks ties between equally relevant, current items. Revertible.${PROPOSE}`,
+    'venues:propose',
+    'venue',
+    'venues.catalog-priority',
   ],
   [
     'reports.propose_generate',

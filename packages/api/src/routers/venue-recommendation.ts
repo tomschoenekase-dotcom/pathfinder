@@ -1,4 +1,10 @@
-import { writeAuditLogStrict } from '@pathfinder/db'
+import {
+  RecommendationActionError,
+  recommendationPolicySelect,
+  setVenueCatalogItemPriorityAction,
+  upsertVenueRecommendationPolicyAction,
+  writeAuditLogStrict,
+} from '@pathfinder/db'
 import { TRPCError } from '@trpc/server'
 
 import { router } from '../core'
@@ -57,26 +63,28 @@ const itemSelect = {
   updatedAt: true,
 } as const
 
-const policySelect = {
-  id: true,
-  venueId: true,
-  version: true,
-  enabled: true,
-  maxBoost: true,
-  maxUnsolicitedPerSession: true,
-  factMaxAgeDays: true,
-  availabilityMaxAgeHours: true,
-  expiresAt: true,
-  ownerUserId: true,
-  ownerLabel: true,
-  updatedAt: true,
-} as const
+const policySelect = recommendationPolicySelect
 
 function actor(session: { userId: string | null; role: string | null }) {
   return {
     actorId: session.userId ?? 'unknown',
     actorRole: session.role ?? 'MANAGER',
     actorType: 'HUMAN' as const,
+  }
+}
+
+function recommendationActor(session: { userId: string | null; role: string | null }) {
+  return { id: session.userId ?? 'unknown', role: session.role ?? 'MANAGER' }
+}
+
+async function recommendationAction<T>(step: () => Promise<T>): Promise<T> {
+  try {
+    return await step()
+  } catch (error) {
+    if (error instanceof RecommendationActionError) {
+      throw new TRPCError({ code: error.code, message: error.message, cause: error })
+    }
+    throw error
   }
 }
 
@@ -292,151 +300,46 @@ export const venueRecommendationRouter = router({
     .use(requireRole('MANAGER'))
     .input(SetCatalogItemPriorityInput)
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.session.activeTenantId
-      const venue = await ctx.db.venue.findFirst({
-        where: { id: input.venueId, tenantId },
-        select: { id: true },
-      })
-      if (!venue) throw new TRPCError({ code: 'NOT_FOUND', message: 'Venue not found' })
-      const userId = ctx.session.userId ?? 'unknown'
-      return ctx.db.$transaction(async (tx) => {
-        const item = await tx.venueCatalogItem.findFirst({
-          where: { id: input.itemId, tenantId, venueId: venue.id, archivedAt: null },
-          select: { id: true },
-        })
-        if (!item) throw new TRPCError({ code: 'NOT_FOUND', message: 'Catalog item not found' })
-        const before = await tx.venueCatalogItemPriority.findFirst({
-          where: { tenantId, venueId: venue.id, itemId: item.id },
-          select: { priority: true },
-        })
-        await tx.venueCatalogItemPriority.upsert({
-          where: {
-            tenantId_venueId_itemId: { tenantId, venueId: venue.id, itemId: item.id },
-          },
-          create: {
-            tenantId,
-            venueId: venue.id,
-            itemId: item.id,
-            audience: 'OPERATOR',
-            priority: input.priority,
-            updatedBy: userId,
-          },
-          update: { priority: input.priority, updatedBy: userId },
-        })
-        await writeAuditLogStrict(
+      const result = await recommendationAction(() =>
+        setVenueCatalogItemPriorityAction(
           {
-            ...actor(ctx.session),
-            tenantId,
-            action: 'venue-catalog-item.priority-changed',
-            targetType: 'VenueCatalogItem',
-            targetId: item.id,
-            beforeState: { priority: before?.priority ?? 'NORMAL' },
-            afterState: { priority: input.priority, audience: 'OPERATOR' },
+            tenantId: ctx.session.activeTenantId,
+            venueId: input.venueId,
+            itemId: input.itemId,
+            priority: input.priority,
+            actor: recommendationActor(ctx.session),
           },
-          tx,
-        )
-        return { itemId: item.id, commercialPriority: input.priority }
-      })
+          ctx.db,
+        ),
+      )
+      return { itemId: result.itemId, commercialPriority: result.commercialPriority }
     }),
 
   upsertPolicy: tenantProcedure
     .use(requireRole('MANAGER'))
     .input(UpsertRecommendationPolicyInput)
-    .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.session.activeTenantId
-      const venue = await ctx.db.venue.findFirst({
-        where: { id: input.venueId, tenantId },
-        select: { id: true },
-      })
-      if (!venue) throw new TRPCError({ code: 'NOT_FOUND', message: 'Venue not found' })
-      const userId = ctx.session.userId ?? 'unknown'
-      const values = {
-        enabled: input.enabled,
-        maxBoost: input.maxBoost,
-        maxUnsolicitedPerSession: input.maxUnsolicitedPerSession,
-        factMaxAgeDays: input.factMaxAgeDays,
-        availabilityMaxAgeHours: input.availabilityMaxAgeHours,
-        expiresAt: input.expiresAt,
-        ownerLabel: input.ownerLabel,
-      }
-      try {
-        return await ctx.db.$transaction(async (tx) => {
-          const existing = await tx.venueRecommendationPolicy.findFirst({
-            where: { tenantId, venueId: venue.id },
-            select: policySelect,
-          })
-          if (!existing) {
-            if (input.expectedVersion !== undefined)
-              throw new TRPCError({ code: 'CONFLICT', message: 'The policy no longer exists.' })
-            const created = await tx.venueRecommendationPolicy.create({
-              data: {
-                ...values,
-                tenantId,
-                venueId: venue.id,
-                version: 1,
-                ownerUserId: userId,
-                createdBy: userId,
-                updatedBy: userId,
-              },
-              select: policySelect,
-            })
-            await writeAuditLogStrict(
-              {
-                ...actor(ctx.session),
-                tenantId,
-                action: 'venue-recommendation-policy.created',
-                targetType: 'VenueRecommendationPolicy',
-                targetId: created.id,
-                afterState: { venueId: venue.id, version: 1, ...values },
-              },
-              tx,
-            )
-            return created
-          }
-          if (input.expectedVersion !== existing.version)
-            throw new TRPCError({
-              code: 'CONFLICT',
-              message: 'The policy changed in another session. Refresh and try again.',
-            })
-          const result = await tx.venueRecommendationPolicy.updateMany({
-            where: { id: existing.id, tenantId, venueId: venue.id, version: existing.version },
-            data: { ...values, updatedBy: userId, version: { increment: 1 } },
-          })
-          if (result.count === 0)
-            throw new TRPCError({ code: 'CONFLICT', message: 'The policy changed concurrently.' })
-          const row = await tx.venueRecommendationPolicy.findFirstOrThrow({
-            where: { id: existing.id, tenantId, venueId: venue.id },
-            select: policySelect,
-          })
-          await writeAuditLogStrict(
-            {
-              ...actor(ctx.session),
-              tenantId,
-              action: 'venue-recommendation-policy.updated',
-              targetType: 'VenueRecommendationPolicy',
-              targetId: row.id,
-              beforeState: {
-                version: existing.version,
-                enabled: existing.enabled,
-                maxBoost: existing.maxBoost,
-                maxUnsolicitedPerSession: existing.maxUnsolicitedPerSession,
-                expiresAt: existing.expiresAt?.toISOString() ?? null,
-              },
-              afterState: { version: row.version, ...values },
+    .mutation(async ({ ctx, input }) =>
+      recommendationAction(() =>
+        upsertVenueRecommendationPolicyAction(
+          {
+            tenantId: ctx.session.activeTenantId,
+            venueId: input.venueId,
+            expectedVersion: input.expectedVersion,
+            values: {
+              enabled: input.enabled,
+              maxBoost: input.maxBoost,
+              maxUnsolicitedPerSession: input.maxUnsolicitedPerSession,
+              factMaxAgeDays: input.factMaxAgeDays,
+              availabilityMaxAgeHours: input.availabilityMaxAgeHours,
+              expiresAt: input.expiresAt,
+              ownerLabel: input.ownerLabel,
             },
-            tx,
-          )
-          return row
-        })
-      } catch (error) {
-        if (isUniqueViolation(error))
-          throw new TRPCError({
-            code: 'CONFLICT',
-            message: 'A policy already exists for this venue.',
-          })
-        throw error
-      }
-    }),
+            actor: recommendationActor(ctx.session),
+          },
+          ctx.db,
+        ),
+      ),
+    ),
 
   /**
    * Raw counts only. Eligible sessions, exposures and in-app clicks on the item's linked place.
