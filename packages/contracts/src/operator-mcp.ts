@@ -1363,6 +1363,13 @@ export const OPERATOR_MCP_INPUTS = {
     category: z.string().max(100).optional(),
     /** non_location for a guide without mapped places; location_aware uses the visitor position. */
     guideMode: z.enum(['location_aware', 'non_location']).optional(),
+    /** Where the map opens when the visitor position is unknown. Location-aware venues only. */
+    defaultCenter: z
+      .object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) })
+      .strict()
+      .optional(),
+    /** A place of this venue the guide may mention first; null stops featuring one. */
+    aiFeaturedPlaceId: Identifier.nullable().optional(),
     aiGuideName: z.string().trim().max(80).nullable().optional(),
     aiGuideNotes: z.string().max(2000).nullable().optional(),
     aiTone: z.enum(['FRIENDLY', 'PROFESSIONAL', 'PLAYFUL']).optional(),

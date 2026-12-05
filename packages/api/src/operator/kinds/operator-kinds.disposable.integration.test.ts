@@ -844,6 +844,65 @@ describe.skipIf(!enabled)(
         expect((await venueRow(venue.record.id)).guideMode).toBe('non_location')
       })
 
+      it('venues.propose_update sets the map center and revert restores only what it changed', async () => {
+        const human = { type: 'HUMAN', id: 'user_owner', role: 'OWNER' } as const
+        const venue = await createVenueAction({
+          tenantId,
+          actor: human,
+          name: 'Example Center',
+          baseSlug: `center-${randomUUID().slice(0, 8)}`,
+          callerSuppliedSlug: true,
+          guideMode: 'location_aware',
+        })
+        const view = await propose('venues.propose_update', {
+          tenantId,
+          venueId: venue.record.id,
+          description: 'Changed by the operator',
+          defaultCenter: { lat: 41.5, lng: -90.6 },
+        })
+        expect((await approve(view)).status).toBe('APPLIED')
+        const changed = await db.venue.findFirstOrThrow({
+          where: { id: venue.record.id, tenantId },
+          select: { description: true, defaultCenterLat: true, name: true },
+        })
+        expect(changed).toMatchObject({
+          description: 'Changed by the operator',
+          defaultCenterLat: 41.5,
+        })
+
+        expect((await revert(view.proposalId)).status).toBe('APPLIED')
+        const restored = await db.venue.findFirstOrThrow({
+          where: { id: venue.record.id, tenantId },
+          select: { description: true, name: true },
+        })
+        expect(restored).toEqual({ description: '', name: 'Example Center' })
+      })
+
+      it('reverting a venue update after a later edit is refused as STALE', async () => {
+        const human = { type: 'HUMAN', id: 'user_owner', role: 'OWNER' } as const
+        const venue = await createVenueAction({
+          tenantId,
+          actor: human,
+          name: 'Example Stale',
+          baseSlug: `stale-${randomUUID().slice(0, 8)}`,
+          callerSuppliedSlug: true,
+          guideMode: 'non_location',
+        })
+        const first = await propose('venues.propose_update', {
+          tenantId,
+          venueId: venue.record.id,
+          category: 'Garden',
+        })
+        expect((await approve(first)).status).toBe('APPLIED')
+        const second = await propose('venues.propose_update', {
+          tenantId,
+          venueId: venue.record.id,
+          category: 'Museum',
+        })
+        expect((await approve(second)).status).toBe('APPLIED')
+        expect((await revert(first.proposalId)).status).toBe('STALE')
+      })
+
       it('never adopts or deactivates a live venue that already holds the slug', async () => {
         const slug = `live-${randomUUID().slice(0, 8)}`
         const human = { type: 'HUMAN', id: 'user_owner', role: 'OWNER' } as const
