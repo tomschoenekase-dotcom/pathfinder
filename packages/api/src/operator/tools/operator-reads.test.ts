@@ -236,6 +236,7 @@ describe('OPERATOR_READ_TOOLS', () => {
         'guide.get_settings',
         'guide.inspect_turn',
         'venues.get_recommendations',
+        'venues.get_catalog_item',
         'support.list',
         'operator.get_manual',
         'customers.list',

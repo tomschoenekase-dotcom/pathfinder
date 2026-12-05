@@ -1,8 +1,16 @@
 import type { JsonValue } from '@pathfinder/contracts/mcp-v0'
 import { OPERATOR_MCP_INPUTS } from '@pathfinder/contracts/operator-mcp'
 import {
+  CatalogItemFieldsInput,
+  catalogItemFieldsFromRow,
+} from '@pathfinder/contracts/venue-catalog'
+import {
   RecommendationActionError,
   recommendationPolicySelect,
+  saveVenueCatalogItemAction,
+  setVenueCatalogItemArchivedAction,
+  venueCatalogItemSelect,
+  venueCatalogItemWriteData,
   setVenueCatalogItemPriorityAction,
   upsertVenueRecommendationPolicyAction,
   type CatalogCommercialPriority,
@@ -25,6 +33,11 @@ import {
  * revertible from their recorded before state.
  */
 
+/** A proposal that can never apply as written (for example a route place of another venue). */
+export class RecommendationInputError extends Error {
+  readonly code = 'CATALOG_ITEM_INVALID'
+}
+
 const actorOf = (context: OperatorApplyContext) => ({ id: context.actor.id, role: 'OWNER' })
 
 async function guard<T>(step: () => Promise<T>): Promise<T> {
@@ -33,6 +46,7 @@ async function guard<T>(step: () => Promise<T>): Promise<T> {
   } catch (error) {
     if (error instanceof RecommendationActionError) {
       if (error.code === 'NOT_FOUND') throw new OperatorNotFoundError()
+      if (error.code === 'INVALID_INPUT') throw new RecommendationInputError(error.message)
       throw new OperatorStaleError(error.message)
     }
     throw error
@@ -246,4 +260,195 @@ export const venueCatalogPriorityKind: OperatorProposalKind<PriorityArgs> = {
   },
 }
 
-export const VENUE_RECOMMENDATION_KINDS = [venueRecommendationPolicyKind, venueCatalogPriorityKind]
+// ---------------------------------------------------------------------------
+// catalog item facts
+// ---------------------------------------------------------------------------
+
+const itemInput = OPERATOR_MCP_INPUTS['venues.propose_catalog_item']
+type ItemArgs = ReturnType<typeof itemInput.parse>
+type ItemState = {
+  itemId: string
+  stableKey: string
+  version: number
+  archived: boolean
+  fields: Record<string, unknown>
+}
+
+async function readItem(
+  database: OperatorDatabase,
+  tenantId: string,
+  venueId: string,
+  itemId: string,
+): Promise<ItemState | null> {
+  const row = await database.venueCatalogItem.findFirst({
+    where: { id: itemId, tenantId, venueId },
+    select: venueCatalogItemSelect,
+  })
+  if (!row) return null
+  return {
+    itemId: row.id,
+    stableKey: row.stableKey,
+    version: row.version,
+    archived: row.archivedAt !== null,
+    fields: catalogItemFieldsFromRow(row),
+  }
+}
+
+async function saveItem(
+  context: OperatorApplyContext,
+  tenantId: string,
+  venueId: string,
+  target: { itemId?: string; expectedVersion?: number; stableKey?: string },
+  fields: unknown,
+) {
+  const parsed = CatalogItemFieldsInput.parse(fields)
+  const saved = await guard(() =>
+    saveVenueCatalogItemAction(
+      {
+        tenantId,
+        venueId,
+        itemId: target.itemId,
+        expectedVersion: target.expectedVersion,
+        stableKey: target.stableKey,
+        data: venueCatalogItemWriteData(parsed),
+        actor: actorOf(context),
+      },
+      context.database,
+    ),
+  )
+  return itemOutcome(context, tenantId, venueId, saved.id)
+}
+
+async function archiveItem(
+  context: OperatorApplyContext,
+  tenantId: string,
+  venueId: string,
+  itemId: string,
+  expectedVersion: number,
+  archived: boolean,
+) {
+  await guard(() =>
+    setVenueCatalogItemArchivedAction(
+      { tenantId, venueId, itemId, expectedVersion, archived, actor: actorOf(context) },
+      context.database,
+    ),
+  )
+  return itemOutcome(context, tenantId, venueId, itemId)
+}
+
+async function itemOutcome(
+  context: OperatorApplyContext,
+  tenantId: string,
+  venueId: string,
+  itemId: string,
+) {
+  const after = await readItem(context.database, tenantId, venueId, itemId)
+  if (!after) throw new OperatorNotFoundError()
+  return {
+    result: { venueId, itemId, version: after.version, archived: after.archived },
+    after: after as unknown as JsonValue,
+  }
+}
+
+export const venueCatalogItemKind: OperatorProposalKind<ItemArgs> = {
+  kind: 'venues.catalog-item',
+  tool: 'venues.propose_catalog_item',
+  capability: 'venues:propose',
+  parse: (raw) => itemInput.parse(raw),
+  target: (args) => ({ tenantId: args.tenantId, venueId: args.venueId }),
+  authorize: async (args, context: OperatorKindContext) => {
+    await assertVenueInGrant(context.grant, args.tenantId, args.venueId, context.database)
+    if (args.fields) CatalogItemFieldsInput.parse(args.fields)
+    if (
+      args.itemId !== undefined &&
+      !(await readItem(context.database, args.tenantId, args.venueId, args.itemId))
+    )
+      throw new OperatorNotFoundError()
+  },
+  targetVersion: async (args) => (args.itemId === undefined ? null : String(args.expectedVersion)),
+  currentVersion: async (args, context) => {
+    if (args.itemId === undefined) return null
+    const item = await readItem(context.database, args.tenantId, args.venueId, args.itemId)
+    return item ? String(item.version) : null
+  },
+  describe: (args) => ({
+    title:
+      args.action === 'save'
+        ? args.itemId
+          ? 'Update catalog item facts'
+          : 'Add catalog item'
+        : args.action === 'archive'
+          ? 'Archive catalog item (visitors stop seeing it)'
+          : 'Restore archived catalog item',
+    lines: [
+      args.itemId
+        ? `item ${args.itemId} at version ${args.expectedVersion}`
+        : `new ${args.stableKey}`,
+      ...(args.fields
+        ? [
+            `${String(args.fields.name)} (${String(args.fields.category)}), availability ${String(args.fields.availability)}`,
+          ]
+        : []),
+    ],
+  }),
+  snapshot: async (args, context) =>
+    (args.itemId === undefined
+      ? null
+      : await readItem(
+          context.database,
+          args.tenantId,
+          args.venueId,
+          args.itemId,
+        )) as unknown as JsonValue,
+  apply: (args, context) => {
+    if (args.action === 'save')
+      return saveItem(
+        context,
+        args.tenantId,
+        args.venueId,
+        {
+          ...(args.itemId !== undefined ? { itemId: args.itemId } : {}),
+          ...(args.expectedVersion !== undefined ? { expectedVersion: args.expectedVersion } : {}),
+          ...(args.stableKey !== undefined ? { stableKey: args.stableKey } : {}),
+        },
+        args.fields,
+      )
+    return archiveItem(
+      context,
+      args.tenantId,
+      args.venueId,
+      args.itemId!,
+      args.expectedVersion!,
+      args.action === 'archive',
+    )
+  },
+  /**
+   * A new item is archived; replaced facts are restored; archive and restore undo each other.
+   * Always at the version this proposal left, so a later edit makes the revert stale.
+   */
+  revert: async (original: StoredOperatorProposal, context) => {
+    const before = original.beforeSnapshot as ItemState | null
+    const after = original.afterSnapshot as ItemState | null
+    const tenantId = original.targetTenantId
+    const venueId = original.targetVenueId
+    if (!after || !tenantId || !venueId) {
+      throw new OperatorStaleError('The original snapshot is incomplete.')
+    }
+    if (!before) return archiveItem(context, tenantId, venueId, after.itemId, after.version, true)
+    if (before.archived !== after.archived)
+      return archiveItem(context, tenantId, venueId, after.itemId, after.version, before.archived)
+    return saveItem(
+      context,
+      tenantId,
+      venueId,
+      { itemId: after.itemId, expectedVersion: after.version },
+      before.fields,
+    )
+  },
+}
+
+export const VENUE_RECOMMENDATION_KINDS = [
+  venueRecommendationPolicyKind,
+  venueCatalogPriorityKind,
+  venueCatalogItemKind,
+]

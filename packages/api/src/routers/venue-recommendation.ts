@@ -1,9 +1,12 @@
 import {
   RecommendationActionError,
   recommendationPolicySelect,
+  saveVenueCatalogItemAction,
+  setVenueCatalogItemArchivedAction,
   setVenueCatalogItemPriorityAction,
   upsertVenueRecommendationPolicyAction,
-  writeAuditLogStrict,
+  venueCatalogItemSelect,
+  venueCatalogItemWriteData,
 } from '@pathfinder/db'
 import { TRPCError } from '@trpc/server'
 
@@ -27,51 +30,9 @@ const SALES_ATTRIBUTION_NOTE =
   'conversion, or ROI is reported. Counts are raw guest-chat exposures and in-app clicks only, ' +
   'and the comparison below is not a controlled experiment.'
 
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    Boolean(error) && typeof error === 'object' && (error as { code?: unknown }).code === 'P2002'
-  )
-}
-
-const itemSelect = {
-  id: true,
-  venueId: true,
-  stableKey: true,
-  version: true,
-  category: true,
-  name: true,
-  description: true,
-  placeId: true,
-  routeNote: true,
-  priceMinor: true,
-  currency: true,
-  sizeLabel: true,
-  priceObservedAt: true,
-  effectiveFrom: true,
-  effectiveUntil: true,
-  availability: true,
-  availabilityObservedAt: true,
-  hours: true,
-  seasonalWindows: true,
-  ingredients: true,
-  allergens: true,
-  dietary: true,
-  sources: true,
-  lastVerifiedAt: true,
-  allowedClaims: true,
-  archivedAt: true,
-  updatedAt: true,
-} as const
+const itemSelect = venueCatalogItemSelect
 
 const policySelect = recommendationPolicySelect
-
-function actor(session: { userId: string | null; role: string | null }) {
-  return {
-    actorId: session.userId ?? 'unknown',
-    actorRole: session.role ?? 'MANAGER',
-    actorType: 'HUMAN' as const,
-  }
-}
 
 function recommendationActor(session: { userId: string | null; role: string | null }) {
   return { id: session.userId ?? 'unknown', role: session.role ?? 'MANAGER' }
@@ -82,35 +43,13 @@ async function recommendationAction<T>(step: () => Promise<T>): Promise<T> {
     return await step()
   } catch (error) {
     if (error instanceof RecommendationActionError) {
-      throw new TRPCError({ code: error.code, message: error.message, cause: error })
+      throw new TRPCError({
+        code: error.code === 'INVALID_INPUT' ? 'BAD_REQUEST' : error.code,
+        message: error.message,
+        cause: error,
+      })
     }
     throw error
-  }
-}
-
-function itemWriteData(fields: ReturnType<typeof UpsertCatalogItemInput.parse>['fields']) {
-  return {
-    category: fields.category,
-    name: fields.name,
-    description: fields.description,
-    placeId: fields.placeId,
-    routeNote: fields.routeNote,
-    priceMinor: fields.priceMinor,
-    currency: fields.currency,
-    sizeLabel: fields.sizeLabel,
-    priceObservedAt: fields.priceObservedAt,
-    effectiveFrom: fields.effectiveFrom,
-    effectiveUntil: fields.effectiveUntil,
-    availability: fields.availability,
-    availabilityObservedAt: fields.availabilityObservedAt,
-    hours: fields.hours ?? {},
-    seasonalWindows: fields.seasonalWindows,
-    ingredients: fields.ingredients,
-    allergens: fields.allergens,
-    dietary: fields.dietary,
-    sources: fields.sources,
-    lastVerifiedAt: fields.lastVerifiedAt,
-    allowedClaims: fields.allowedClaims,
   }
 }
 
@@ -157,142 +96,41 @@ export const venueRecommendationRouter = router({
   upsertItem: tenantProcedure
     .use(requireRole('MANAGER'))
     .input(UpsertCatalogItemInput)
-    .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.session.activeTenantId
-      const venue = await ctx.db.venue.findFirst({
-        where: { id: input.venueId, tenantId },
-        select: { id: true },
-      })
-      if (!venue) throw new TRPCError({ code: 'NOT_FOUND', message: 'Venue not found' })
-      if (input.fields.placeId) {
-        const place = await ctx.db.place.findFirst({
-          where: { id: input.fields.placeId, tenantId, venueId: venue.id },
-          select: { id: true },
-        })
-        if (!place) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Route place not found' })
-      }
-      const userId = ctx.session.userId ?? 'unknown'
-      const data = itemWriteData(input.fields)
-      try {
-        return await ctx.db.$transaction(async (tx) => {
-          if (input.itemId === undefined) {
-            const created = await tx.venueCatalogItem.create({
-              data: {
-                ...data,
-                tenantId,
-                venueId: venue.id,
-                stableKey: input.stableKey!,
-                createdBy: userId,
-                updatedBy: userId,
-              },
-              select: itemSelect,
-            })
-            await writeAuditLogStrict(
-              {
-                ...actor(ctx.session),
-                tenantId,
-                action: 'venue-catalog-item.created',
-                targetType: 'VenueCatalogItem',
-                targetId: created.id,
-                afterState: { venueId: venue.id, stableKey: created.stableKey, version: 1 },
-              },
-              tx,
-            )
-            return created
-          }
-          const updated = await tx.venueCatalogItem.updateMany({
-            where: {
-              id: input.itemId,
-              tenantId,
-              venueId: venue.id,
-              version: input.expectedVersion!,
-              archivedAt: null,
-            },
-            data: { ...data, updatedBy: userId, version: { increment: 1 } },
-          })
-          if (updated.count === 0) {
-            const existing = await tx.venueCatalogItem.findFirst({
-              where: { id: input.itemId, tenantId, venueId: venue.id },
-              select: { id: true, archivedAt: true },
-            })
-            if (!existing || existing.archivedAt)
-              throw new TRPCError({ code: 'NOT_FOUND', message: 'Catalog item not found' })
-            throw new TRPCError({
-              code: 'CONFLICT',
-              message: 'This item changed in another session. Refresh and try again.',
-            })
-          }
-          const row = await tx.venueCatalogItem.findFirstOrThrow({
-            where: { id: input.itemId, tenantId, venueId: venue.id },
-            select: itemSelect,
-          })
-          await writeAuditLogStrict(
-            {
-              ...actor(ctx.session),
-              tenantId,
-              action: 'venue-catalog-item.updated',
-              targetType: 'VenueCatalogItem',
-              targetId: row.id,
-              beforeState: { version: input.expectedVersion },
-              afterState: { venueId: venue.id, version: row.version },
-            },
-            tx,
-          )
-          return row
-        })
-      } catch (error) {
-        if (isUniqueViolation(error))
-          throw new TRPCError({
-            code: 'CONFLICT',
-            message: 'An item with this stable key already exists for the venue.',
-          })
-        throw error
-      }
-    }),
+    .mutation(async ({ ctx, input }) =>
+      recommendationAction(() =>
+        saveVenueCatalogItemAction(
+          {
+            tenantId: ctx.session.activeTenantId,
+            venueId: input.venueId,
+            itemId: input.itemId,
+            expectedVersion: input.expectedVersion,
+            stableKey: input.stableKey,
+            data: venueCatalogItemWriteData(input.fields),
+            actor: recommendationActor(ctx.session),
+          },
+          ctx.db,
+        ),
+      ),
+    ),
 
   archiveItem: tenantProcedure
     .use(requireRole('MANAGER'))
     .input(ArchiveCatalogItemInput)
     .mutation(async ({ ctx, input }) => {
-      const tenantId = ctx.session.activeTenantId
-      const venue = await ctx.db.venue.findFirst({
-        where: { id: input.venueId, tenantId },
-        select: { id: true },
-      })
-      if (!venue) throw new TRPCError({ code: 'NOT_FOUND', message: 'Venue not found' })
-      return ctx.db.$transaction(async (tx) => {
-        const result = await tx.venueCatalogItem.updateMany({
-          where: {
-            id: input.itemId,
-            tenantId,
-            venueId: venue.id,
-            version: input.expectedVersion,
-            archivedAt: null,
-          },
-          data: {
-            archivedAt: new Date(),
-            updatedBy: ctx.session.userId ?? 'unknown',
-            version: { increment: 1 },
-          },
-        })
-        if (result.count === 0)
-          throw new TRPCError({
-            code: 'CONFLICT',
-            message: 'The item was changed or is already archived.',
-          })
-        await writeAuditLogStrict(
+      await recommendationAction(() =>
+        setVenueCatalogItemArchivedAction(
           {
-            ...actor(ctx.session),
-            tenantId,
-            action: 'venue-catalog-item.archived',
-            targetType: 'VenueCatalogItem',
-            targetId: input.itemId,
-            afterState: { venueId: venue.id },
+            tenantId: ctx.session.activeTenantId,
+            venueId: input.venueId,
+            itemId: input.itemId,
+            expectedVersion: input.expectedVersion,
+            archived: true,
+            actor: recommendationActor(ctx.session),
           },
-          tx,
-        )
-        return { archived: true as const }
-      })
+          ctx.db,
+        ),
+      )
+      return { archived: true as const }
     }),
 
   /** OPERATOR-only commercial priority; never part of any guest-visible context. */

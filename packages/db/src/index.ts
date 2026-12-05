@@ -1390,12 +1390,17 @@ export type {
 export {
   RecommendationActionError,
   recommendationPolicySelect,
+  saveVenueCatalogItemAction,
+  setVenueCatalogItemArchivedAction,
   setVenueCatalogItemPriorityAction,
   upsertVenueRecommendationPolicyAction,
+  venueCatalogItemSelect,
+  venueCatalogItemWriteData,
 } from './helpers/venue-recommendation-actions'
 export type {
   CatalogCommercialPriority,
   RecommendationPolicyValues,
+  VenueCatalogItemWriteData,
 } from './helpers/venue-recommendation-actions'
 export {
   getVenueBotConfigurationAction,

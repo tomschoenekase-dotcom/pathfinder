@@ -322,6 +322,7 @@ describe.skipIf(!enabled)(
           'guide.propose_reset',
           'venues.propose_recommendation_policy',
           'venues.propose_catalog_priority',
+          'venues.propose_catalog_item',
         ].sort(),
       )
     })

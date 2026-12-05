@@ -85,7 +85,8 @@
     "./live-data-network": "./src/live-data-network.ts",
     "./source-connections": "./src/source-connections.ts",
     "./source-connection-problems": "./src/source-connection-problems.ts",
-    "./source-connections-node": "./src/source-connections-node.ts"
+    "./source-connections-node": "./src/source-connections-node.ts",
+    "./venue-catalog": "./src/venue-catalog.ts"
   },
   "types": "./src/index.ts",
   "scripts": {

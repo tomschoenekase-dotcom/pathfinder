@@ -1,12 +1,19 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- loose fakes for the Prisma delegate surface */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ upsertPolicy: vi.fn(), setPriority: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  upsertPolicy: vi.fn(),
+  setPriority: vi.fn(),
+  saveItem: vi.fn(),
+  archiveItem: vi.fn(),
+}))
 
 vi.mock('@pathfinder/db', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@pathfinder/db')>()),
   upsertVenueRecommendationPolicyAction: mocks.upsertPolicy,
   setVenueCatalogItemPriorityAction: mocks.setPriority,
+  saveVenueCatalogItemAction: mocks.saveItem,
+  setVenueCatalogItemArchivedAction: mocks.archiveItem,
 }))
 
 import { OperatorCapability } from '@pathfinder/contracts/operator-mcp'
@@ -14,7 +21,11 @@ import { RecommendationActionError } from '@pathfinder/db'
 
 import { OperatorStaleError } from '../proposals'
 import { createOperatorRegistry } from '../registry'
-import { venueCatalogPriorityKind, venueRecommendationPolicyKind } from './venue-recommendations'
+import {
+  venueCatalogItemKind,
+  venueCatalogPriorityKind,
+  venueRecommendationPolicyKind,
+} from './venue-recommendations'
 
 const TENANT = 'tenant-a'
 const VENUE = 'venue-a'
@@ -83,8 +94,7 @@ const policyArgs = {
 }
 
 beforeEach(() => {
-  mocks.upsertPolicy.mockReset()
-  mocks.setPriority.mockReset()
+  for (const mock of Object.values(mocks)) mock.mockReset()
 })
 
 describe('registration', () => {
@@ -213,5 +223,142 @@ describe('venues.catalog-priority', () => {
     await expect(venueCatalogPriorityKind.revert!(original, apply(moved))).rejects.toBeInstanceOf(
       OperatorStaleError,
     )
+  })
+})
+
+describe('venues.catalog-item', () => {
+  const fields = {
+    category: 'cold_drink',
+    name: 'Iced tea',
+    availability: 'AVAILABLE',
+    availabilityObservedAt: '2026-12-05T10:00:00.000Z',
+  }
+  const row = (overrides: Record<string, unknown> = {}) => ({
+    id: 'item-1',
+    venueId: VENUE,
+    stableKey: 'iced-tea',
+    version: 1,
+    category: 'cold_drink',
+    name: 'Iced tea',
+    description: null,
+    placeId: null,
+    routeNote: null,
+    priceMinor: null,
+    currency: null,
+    sizeLabel: null,
+    priceObservedAt: null,
+    effectiveFrom: null,
+    effectiveUntil: null,
+    availability: 'AVAILABLE',
+    availabilityObservedAt: new Date('2026-12-05T10:00:00.000Z'),
+    hours: {},
+    seasonalWindows: [],
+    ingredients: { status: 'unknown', values: [] },
+    allergens: { status: 'unknown', values: [] },
+    dietary: {},
+    sources: [],
+    lastVerifiedAt: null,
+    allowedClaims: [],
+    archivedAt: null,
+    updatedAt: NOW,
+    ...overrides,
+  })
+  const createArgs = {
+    tenantId: TENANT,
+    venueId: VENUE,
+    operationId: OP,
+    action: 'save' as const,
+    stableKey: 'iced-tea',
+    fields,
+  }
+
+  it('creates an item with coerced dates and returns the stored state', async () => {
+    mocks.saveItem.mockResolvedValue({ id: 'item-1' })
+    const database = fakeDb({ venueCatalogItem: { findFirst: () => row() } })
+    const parsed = venueCatalogItemKind.parse(createArgs)
+    const outcome = await venueCatalogItemKind.apply(parsed, apply(database))
+    expect(outcome.result).toEqual({
+      venueId: VENUE,
+      itemId: 'item-1',
+      version: 1,
+      archived: false,
+    })
+    const call = mocks.saveItem.mock.calls[0]![0]
+    expect(call).toMatchObject({ stableKey: 'iced-tea', itemId: undefined })
+    expect(call.data.availabilityObservedAt).toBeInstanceOf(Date)
+    expect(call.data.hours).toEqual({})
+    expect(await venueCatalogItemKind.targetVersion(parsed, ctx(database))).toBeNull()
+  })
+
+  it('refuses a save without a version for an existing item at parse time', () => {
+    expect(() =>
+      venueCatalogItemKind.parse({ ...createArgs, itemId: 'item-1', stableKey: undefined }),
+    ).toThrow(/current version/u)
+  })
+
+  it('reports a route place of another venue as a classified refusal', async () => {
+    const { RecommendationActionError } = await import('@pathfinder/db')
+    mocks.saveItem.mockRejectedValueOnce(
+      new RecommendationActionError('INVALID_INPUT', 'Route place not found'),
+    )
+    await expect(
+      venueCatalogItemKind.apply(venueCatalogItemKind.parse(createArgs), apply(fakeDb())),
+    ).rejects.toMatchObject({ code: 'CATALOG_ITEM_INVALID' })
+  })
+
+  it('reverts a new item by archiving it at the version it created', async () => {
+    mocks.archiveItem.mockResolvedValue({})
+    const after = { itemId: 'item-1', stableKey: 'iced-tea', version: 1, archived: false, fields }
+    await venueCatalogItemKind.revert!(
+      {
+        id: 'p0',
+        kind: 'venues.catalog-item',
+        args: createArgs,
+        beforeSnapshot: null,
+        afterSnapshot: after,
+        result: null,
+        targetTenantId: TENANT,
+        targetVenueId: VENUE,
+        targetRef: null,
+      },
+      apply(
+        fakeDb({ venueCatalogItem: { findFirst: () => row({ version: 2, archivedAt: NOW }) } }),
+      ),
+    )
+    expect(mocks.archiveItem.mock.calls[0]![0]).toMatchObject({
+      itemId: 'item-1',
+      expectedVersion: 1,
+      archived: true,
+    })
+  })
+
+  it('reverts replaced facts by saving the recorded ones at the new version', async () => {
+    mocks.saveItem.mockResolvedValue({ id: 'item-1' })
+    const before = {
+      itemId: 'item-1',
+      stableKey: 'iced-tea',
+      version: 1,
+      archived: false,
+      fields: { ...fields, name: 'Old name' },
+    }
+    await venueCatalogItemKind.revert!(
+      {
+        id: 'p0',
+        kind: 'venues.catalog-item',
+        args: createArgs,
+        beforeSnapshot: before,
+        afterSnapshot: { ...before, version: 2, fields },
+        result: null,
+        targetTenantId: TENANT,
+        targetVenueId: VENUE,
+        targetRef: null,
+      },
+      apply(fakeDb({ venueCatalogItem: { findFirst: () => row({ version: 3 }) } })),
+    )
+    expect(mocks.saveItem.mock.calls[0]![0]).toMatchObject({
+      itemId: 'item-1',
+      expectedVersion: 2,
+      data: { name: 'Old name' },
+    })
   })
 })

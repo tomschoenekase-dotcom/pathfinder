@@ -127,6 +127,8 @@ export const OPERATOR_KIND_REFUSAL_CODES: ReadonlySet<string> = new Set([
   'MODEL_UNAVAILABLE',
   // Guide settings the resulting model cannot run (the message names the allowed values).
   'UNSUPPORTED_COMBINATION',
+  // A catalog item that can never apply as written (for example a route place of another venue).
+  'CATALOG_ITEM_INVALID',
 ])
 
 /** Durable failure codes that make the effect of a FAILED operation first-class and queryable. */

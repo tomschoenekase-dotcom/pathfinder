@@ -208,6 +208,8 @@ const EXPECTED_TOOLS = [
   'venues.get_recommendations',
   'venues.propose_recommendation_policy',
   'venues.propose_catalog_priority',
+  'venues.propose_catalog_item',
+  'venues.get_catalog_item',
   'venues.propose_operational_update',
   'venues.propose_operational_update_schedule',
   'venues.propose_operational_update_end',

@@ -36,6 +36,7 @@ import {
 import { SupportRequestStatus } from './support-workflow'
 import { SourceConnectionConfigSchema } from './source-connections'
 import { TonePresetId } from './tone-presets'
+import { CatalogItemFieldsWire } from './venue-catalog'
 import {
   VenueBotResponseDepth,
   UpdateVenueBotConfiguration,
@@ -310,6 +311,7 @@ export const OPERATOR_READ_TOOL_NAMES = [
   'guide.get_settings',
   'guide.inspect_turn',
   'venues.get_recommendations',
+  'venues.get_catalog_item',
   'appearance.get',
   'support.list',
   'operator.get_manual',
@@ -446,6 +448,7 @@ export const OPERATOR_WRITE_TOOL_NAMES = [
   'guide.propose_reset',
   'venues.propose_recommendation_policy',
   'venues.propose_catalog_priority',
+  'venues.propose_catalog_item',
   'venues.propose_operational_update',
   'venues.propose_operational_update_schedule',
   'venues.propose_operational_update_end',
@@ -1086,6 +1089,7 @@ export const OPERATOR_MCP_INPUTS = {
   'venues.get_guest_model': readInput({ ...venueScope }),
   'guide.get_settings': readInput({ ...venueScope }),
   'venues.get_recommendations': readInput({ ...venueScope }),
+  'venues.get_catalog_item': readInput({ ...venueScope, itemId: Identifier }),
   'guide.inspect_turn': readInput({
     ...venueScope,
     /** Omit for the venue's most recent completed answer. */
@@ -1924,6 +1928,34 @@ export const OPERATOR_MCP_INPUTS = {
     itemId: Identifier,
     /** Staff-only weighting. Visitors never see it, and it never overrides relevance or facts. */
     priority: z.enum(['LOW', 'NORMAL', 'HIGH']),
+  }),
+  'venues.propose_catalog_item': writeInput({
+    ...venueScope,
+    /** save creates (no itemId) or replaces an active item's facts; archive and restore hide or show it. */
+    action: z.enum(['save', 'archive', 'restore']),
+    itemId: Identifier.optional(),
+    /** The item version from venues.get_catalog_item; required for every change to an existing item. */
+    expectedVersion: z.number().int().min(1).optional(),
+    /** Lowercase key, fixed at creation (for example cold-brew-12oz). */
+    stableKey: z
+      .string()
+      .regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/u)
+      .min(2)
+      .max(100)
+      .optional(),
+    /** The item's complete guest-safe facts (save only). Unknown stays unknown; never guess. */
+    fields: CatalogItemFieldsWire.optional(),
+  }).superRefine((input, context) => {
+    const missing = (path: string, message: string) =>
+      context.addIssue({ code: z.ZodIssueCode.custom, path: [path], message })
+    if (input.action === 'save') {
+      if (!input.fields) missing('fields', 'fields is required when action is save')
+      if (input.itemId === undefined && input.stableKey === undefined)
+        missing('stableKey', 'A new item needs a stableKey')
+    } else if (input.itemId === undefined)
+      missing('itemId', `itemId is required to ${input.action}`)
+    if (input.itemId !== undefined && input.expectedVersion === undefined)
+      missing('expectedVersion', 'Changing an existing item needs its current version')
   }),
   'reports.propose_configuration': writeInput({
     ...venueScope,
@@ -4105,6 +4137,8 @@ export const OPERATOR_MCP_OUTPUTS = {
         z
           .object({
             itemId: Identifier,
+            stableKey: z.string().max(100),
+            version: z.number().int().positive(),
             name: z.string().max(300),
             category: z.string().max(100),
             availability: z.string().max(40),
@@ -4117,6 +4151,20 @@ export const OPERATOR_MCP_OUTPUTS = {
       /** True when the venue has more items than listed here. */
       truncated: z.boolean(),
       howToChange: z.array(z.string().max(400)),
+    })
+    .strict(),
+  'venues.get_catalog_item': z
+    .object({
+      tenantId: Identifier,
+      venueId: Identifier,
+      itemId: Identifier,
+      stableKey: z.string().max(100),
+      version: z.number().int().positive(),
+      archived: z.boolean(),
+      commercialPriority: z.enum(['LOW', 'NORMAL', 'HIGH']),
+      /** Exactly the shape venues.propose_catalog_item takes as fields. Edit and send back whole. */
+      fields: z.record(z.string(), z.unknown()),
+      updatedAt: IsoDateTime,
     })
     .strict(),
   'guide.inspect_turn': z
@@ -5091,6 +5139,7 @@ export const OPERATOR_MCP_OUTPUTS = {
   'guide.propose_settings': OperatorWriteResult,
   'venues.propose_recommendation_policy': OperatorWriteResult,
   'venues.propose_catalog_priority': OperatorWriteResult,
+  'venues.propose_catalog_item': OperatorWriteResult,
   'guide.propose_reset': OperatorWriteResult,
   'reports.propose_generate': OperatorWriteResult,
   'reports.propose_publish': OperatorWriteResult,
@@ -6253,6 +6302,21 @@ const seeds: readonly Seed[] = [
     'venues:propose',
     'venue',
     'venues.recommendation-policy',
+  ],
+  [
+    'venues.get_catalog_item',
+    'Get catalog item',
+    `Returns one catalog item's complete guest-safe facts (price, size, hours, availability, ingredients, allergens, dietary, sources, allowed claims), its version and its staff-only priority. fields is exactly what venues.propose_catalog_item accepts.${READ}`,
+    'venues:read',
+    'venue',
+  ],
+  [
+    'venues.propose_catalog_item',
+    'Propose catalog item',
+    `Propose creating an item, replacing an item's facts (send all fields, at the observed version), or archiving or restoring it. Facts must be verified: leave unknown lists unknown and give observed dates for price and availability. Revertible.${PROPOSE}`,
+    'venues:propose',
+    'venue',
+    'venues.catalog-item',
   ],
   [
     'venues.propose_catalog_priority',

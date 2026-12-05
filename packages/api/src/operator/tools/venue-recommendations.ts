@@ -1,5 +1,6 @@
 import { OPERATOR_MCP_INPUTS } from '@pathfinder/contracts/operator-mcp'
-import { recommendationPolicySelect } from '@pathfinder/db'
+import { catalogItemFieldsFromRow } from '@pathfinder/contracts/venue-catalog'
+import { recommendationPolicySelect, venueCatalogItemSelect } from '@pathfinder/db'
 
 import { assertVenueInGrant, OperatorNotFoundError } from '../grants'
 import type { OperatorReadTool } from '../registry'
@@ -29,6 +30,8 @@ const venuesGetRecommendations: OperatorReadTool = {
         take: ITEM_LIMIT + 1,
         select: {
           id: true,
+          stableKey: true,
+          version: true,
           name: true,
           category: true,
           availability: true,
@@ -64,6 +67,8 @@ const venuesGetRecommendations: OperatorReadTool = {
         : null,
       items: items.slice(0, ITEM_LIMIT).map((item) => ({
         itemId: item.id,
+        stableKey: item.stableKey,
+        version: item.version,
         name: item.name,
         category: String(item.category),
         availability: String(item.availability),
@@ -75,11 +80,46 @@ const venuesGetRecommendations: OperatorReadTool = {
       howToChange: [
         'venues.propose_recommendation_policy turns recommendations on or off and sets the limits; pass policy.version as expectedVersion (null when policy is null).',
         'venues.propose_catalog_priority sets one active item to LOW, NORMAL or HIGH. Visitors never see it.',
-        'Item facts (price, availability, allergens) are edited in the dashboard Recommendations panel.',
+        'venues.get_catalog_item returns one item with its full facts; venues.propose_catalog_item adds, updates, archives or restores it.',
         'operator.propose_revert undoes either change.',
       ],
     }
   },
 }
 
-export const venueRecommendationReadTools: readonly OperatorReadTool[] = [venuesGetRecommendations]
+const venuesGetCatalogItem: OperatorReadTool = {
+  name: 'venues.get_catalog_item',
+  capability: 'venues:read',
+  async handler(raw, context) {
+    const input = OPERATOR_MCP_INPUTS['venues.get_catalog_item'].parse(raw)
+    await assertVenueInGrant(context.grant, input.tenantId, input.venueId, context.database)
+    const scope = { tenantId: input.tenantId, venueId: input.venueId }
+    const [row, priority] = await Promise.all([
+      context.database.venueCatalogItem.findFirst({
+        where: { ...scope, id: input.itemId },
+        select: venueCatalogItemSelect,
+      }),
+      context.database.venueCatalogItemPriority.findFirst({
+        where: { ...scope, itemId: input.itemId },
+        select: { priority: true },
+      }),
+    ])
+    if (!row) throw new OperatorNotFoundError()
+    return {
+      tenantId: input.tenantId,
+      venueId: input.venueId,
+      itemId: row.id,
+      stableKey: row.stableKey,
+      version: row.version,
+      archived: row.archivedAt !== null,
+      commercialPriority: priority?.priority ?? 'NORMAL',
+      fields: catalogItemFieldsFromRow(row),
+      updatedAt: row.updatedAt.toISOString(),
+    }
+  },
+}
+
+export const venueRecommendationReadTools: readonly OperatorReadTool[] = [
+  venuesGetRecommendations,
+  venuesGetCatalogItem,
+]

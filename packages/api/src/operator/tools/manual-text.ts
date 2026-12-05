@@ -3,7 +3,7 @@
  * filesystem at runtime (a Next standalone bundle does not ship docs/). A test keeps this equal to
  * the docs file; edit the docs file first, then update this constant to match.
  */
-export const OPERATOR_MANUAL_VERSION = 'torchiko-operator-manual-v20'
+export const OPERATOR_MANUAL_VERSION = 'torchiko-operator-manual-v21'
 
 export const OPERATOR_MANUAL_TEXT = [
   '# Operator manual',
@@ -407,7 +407,9 @@ export const OPERATOR_MANUAL_TEXT = [
   '',
   '`venues.get_recommendations` shows whether a venue suggests catalog items on its own, the policy limits and each item with its staff-only priority. Recommendations are off when `policy` is null or `enabled` is false, and after `expiresAt`.',
   '',
-  '`venues.propose_recommendation_policy` sets the whole policy at once: `enabled`, `maxBoost` (0-10), `maxUnsolicitedPerSession` (1-3), `factMaxAgeDays`, `availabilityMaxAgeHours`, `expiresAt` and `ownerLabel`. Pass `policy.version` as `expectedVersion`, or null for the first policy. `venues.propose_catalog_priority` sets one active item to LOW, NORMAL or HIGH. Priority is never shown to visitors and only breaks ties between equally relevant, current items; it never changes a fact. Both are revertible with `operator.propose_revert`. Item facts are edited in the dashboard Recommendations panel.',
+  '`venues.propose_recommendation_policy` sets the whole policy at once: `enabled`, `maxBoost` (0-10), `maxUnsolicitedPerSession` (1-3), `factMaxAgeDays`, `availabilityMaxAgeHours`, `expiresAt` and `ownerLabel`. Pass `policy.version` as `expectedVersion`, or null for the first policy. `venues.propose_catalog_priority` sets one active item to LOW, NORMAL or HIGH. Priority is never shown to visitors and only breaks ties between equally relevant, current items; it never changes a fact. Both are revertible with `operator.propose_revert`.',
+  '',
+  'Item facts: `venues.get_catalog_item` returns one item with `version` and `fields`, exactly the object `venues.propose_catalog_item` takes. To add an item use `action: save` with a lowercase `stableKey` and complete `fields`; to change one, edit the fields you read and send them all back with `itemId` and `expectedVersion`; `archive` hides an item from visitors and `restore` brings it back. Only record verified facts: a price needs `currency` and `priceObservedAt`, availability other than UNKNOWN needs `availabilityObservedAt`, and ingredient or allergen lists you have not checked stay `{ status: unknown, values: [] }`. A revert archives a new item, restores replaced facts, or undoes an archive.',
   '',
   '## Guest engagement questions',
   '',
