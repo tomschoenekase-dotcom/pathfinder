@@ -1403,6 +1403,20 @@ export type {
   VenueCatalogItemWriteData,
 } from './helpers/venue-recommendation-actions'
 export {
+  createLiveDataConnectorAction,
+  LIVE_DATA_ENUM_TO_KIND,
+  LIVE_DATA_KIND_TO_ENUM,
+  LiveDataConnectorActionError,
+  setLiveDataConnectorEnabledAction,
+  updateLiveDataConnectorAction,
+} from './helpers/live-data-connector-actions'
+export type {
+  LiveDataConnectorActor,
+  LiveDataConnectorChanges,
+  LiveDataConnectorCreate,
+  LiveDataEndpoint,
+} from './helpers/live-data-connector-actions'
+export {
   getVenueBotConfigurationAction,
   updateVenueBotConfigurationAction,
   venueBotConfigurationSelect,

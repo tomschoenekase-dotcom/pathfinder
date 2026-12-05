@@ -129,6 +129,8 @@ export const OPERATOR_KIND_REFUSAL_CODES: ReadonlySet<string> = new Set([
   'UNSUPPORTED_COMBINATION',
   // A catalog item that can never apply as written (for example a route place of another venue).
   'CATALOG_ITEM_INVALID',
+  // A live data feed that can never apply as written (mapping, limit, duplicate, reserved provider).
+  'LIVE_DATA_INVALID',
 ])
 
 /** Durable failure codes that make the effect of a FAILED operation first-class and queryable. */

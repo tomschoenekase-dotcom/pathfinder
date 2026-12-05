@@ -37,6 +37,7 @@ import { SupportRequestStatus } from './support-workflow'
 import { SourceConnectionConfigSchema } from './source-connections'
 import { TonePresetId } from './tone-presets'
 import { CatalogItemFieldsWire } from './venue-catalog'
+import { LIVE_DATA_KINDS, LIVE_DATA_STATES, liveDataConnectorFieldSchemas } from './live-data'
 import {
   VenueBotResponseDepth,
   UpdateVenueBotConfiguration,
@@ -312,6 +313,7 @@ export const OPERATOR_READ_TOOL_NAMES = [
   'guide.inspect_turn',
   'venues.get_recommendations',
   'venues.get_catalog_item',
+  'venues.get_live_data',
   'appearance.get',
   'support.list',
   'operator.get_manual',
@@ -449,6 +451,7 @@ export const OPERATOR_WRITE_TOOL_NAMES = [
   'venues.propose_recommendation_policy',
   'venues.propose_catalog_priority',
   'venues.propose_catalog_item',
+  'venues.propose_live_data',
   'venues.propose_operational_update',
   'venues.propose_operational_update_schedule',
   'venues.propose_operational_update_end',
@@ -1090,6 +1093,7 @@ export const OPERATOR_MCP_INPUTS = {
   'guide.get_settings': readInput({ ...venueScope }),
   'venues.get_recommendations': readInput({ ...venueScope }),
   'venues.get_catalog_item': readInput({ ...venueScope, itemId: Identifier }),
+  'venues.get_live_data': readInput({ ...venueScope }),
   'guide.inspect_turn': readInput({
     ...venueScope,
     /** Omit for the venue's most recent completed answer. */
@@ -1956,6 +1960,50 @@ export const OPERATOR_MCP_INPUTS = {
       missing('itemId', `itemId is required to ${input.action}`)
     if (input.itemId !== undefined && input.expectedVersion === undefined)
       missing('expectedVersion', 'Changing an existing item needs its current version')
+  }),
+  'venues.propose_live_data': writeInput({
+    ...venueScope,
+    /** create adds a feed (always disabled); update changes fields; enable and disable start or stop it. */
+    action: z.enum(['create', 'update', 'enable', 'disable']),
+    connectorId: Identifier.optional(),
+    /** The connector's updatedAt from venues.get_live_data; required for every change to an existing feed. */
+    expectedUpdatedAt: IsoDateTime.optional(),
+    /** Every field of the new feed (create only). */
+    connector: z
+      .object({ ...liveDataConnectorFieldSchemas })
+      .strict()
+      .optional(),
+    /** Only the fields to change (update only). A new mapping or endpoint clears the stored value. */
+    changes: z
+      .object({
+        name: liveDataConnectorFieldSchemas.name.optional(),
+        provider: liveDataConnectorFieldSchemas.provider.optional(),
+        resourceLabel: liveDataConnectorFieldSchemas.resourceLabel.optional(),
+        endpointUrl: liveDataConnectorFieldSchemas.endpointUrl.optional(),
+        mapping: liveDataConnectorFieldSchemas.mapping.optional(),
+        pollIntervalSeconds: liveDataConnectorFieldSchemas.pollIntervalSeconds.optional(),
+        freshnessBudgetSeconds: liveDataConnectorFieldSchemas.freshnessBudgetSeconds.optional(),
+        timezone: liveDataConnectorFieldSchemas.timezone.optional(),
+      })
+      .strict()
+      .optional(),
+  }).superRefine((input, context) => {
+    const issue = (path: string, message: string) =>
+      context.addIssue({ code: z.ZodIssueCode.custom, path: [path], message })
+    if (input.action === 'create') {
+      if (!input.connector) issue('connector', 'connector is required when action is create')
+      else if (input.connector.freshnessBudgetSeconds < input.connector.pollIntervalSeconds)
+        issue('connector', 'The freshness budget must be at least the poll interval.')
+      if (input.connectorId !== undefined) issue('connectorId', 'A new feed has no connectorId')
+      return
+    }
+    if (input.connectorId === undefined)
+      issue('connectorId', `connectorId is required to ${input.action}`)
+    if (input.expectedUpdatedAt === undefined)
+      issue('expectedUpdatedAt', 'Changing an existing feed needs its current updatedAt')
+    if (input.action === 'update' && (!input.changes || Object.keys(input.changes).length === 0))
+      issue('changes', 'changes needs at least one field when action is update')
+    if (input.action !== 'update' && input.changes) issue('changes', 'changes is for update only')
   }),
   'reports.propose_configuration': writeInput({
     ...venueScope,
@@ -4167,6 +4215,57 @@ export const OPERATOR_MCP_OUTPUTS = {
       updatedAt: IsoDateTime,
     })
     .strict(),
+  'venues.get_live_data': z
+    .object({
+      tenantId: Identifier,
+      venueId: Identifier,
+      /** Whether the guide may use live feeds at all, and the venue's knowledge policy wording. */
+      policy: z.record(z.string(), z.unknown()),
+      connectors: z.array(
+        z
+          .object({
+            connectorId: Identifier,
+            name: z.string().max(120),
+            kind: z.enum(LIVE_DATA_KINDS),
+            provider: z.string().max(80),
+            resourceId: z.string().max(80),
+            resourceLabel: z.string().max(120),
+            endpointUrl: z.string().max(2048),
+            endpointHost: z.string().max(255),
+            mapping: z.unknown(),
+            pollIntervalSeconds: z.number().int(),
+            freshnessBudgetSeconds: z.number().int(),
+            timezone: z.string().max(64),
+            enabled: z.boolean(),
+            /** What a visitor would be told now: fresh, stale, unavailable or unknown. */
+            liveState: z.enum(LIVE_DATA_STATES),
+            liveValues: z.unknown(),
+            observedAt: IsoDateTime.nullable(),
+            lastSuccessAt: IsoDateTime.nullable(),
+            lastErrorCategory: z.string().max(64).nullable(),
+            consecutiveFailures: z.number().int(),
+            lastTest: z
+              .object({
+                at: IsoDateTime,
+                outcome: z.string().max(64).nullable(),
+                errorCategory: z.string().max(64).nullable(),
+              })
+              .strict()
+              .nullable(),
+            /** Send back as expectedUpdatedAt with venues.propose_live_data. */
+            updatedAt: IsoDateTime,
+          })
+          .strict(),
+      ),
+      limits: z
+        .object({
+          maxConnectorsPerVenue: z.number().int(),
+          minPollIntervalSeconds: z.number().int(),
+          maxFieldsPerConnector: z.number().int(),
+        })
+        .strict(),
+    })
+    .strict(),
   'guide.inspect_turn': z
     .object({
       tenantId: Identifier,
@@ -5140,6 +5239,7 @@ export const OPERATOR_MCP_OUTPUTS = {
   'venues.propose_recommendation_policy': OperatorWriteResult,
   'venues.propose_catalog_priority': OperatorWriteResult,
   'venues.propose_catalog_item': OperatorWriteResult,
+  'venues.propose_live_data': OperatorWriteResult,
   'guide.propose_reset': OperatorWriteResult,
   'reports.propose_generate': OperatorWriteResult,
   'reports.propose_publish': OperatorWriteResult,
@@ -6317,6 +6417,21 @@ const seeds: readonly Seed[] = [
     'venues:propose',
     'venue',
     'venues.catalog-item',
+  ],
+  [
+    'venues.get_live_data',
+    'Get live data feeds',
+    `Lists a venue's live data feeds (scores, ride status, other JSON feeds): endpoint, field mapping, poll interval, freshness budget, whether each is on, what a visitor would be told now (fresh, stale, unavailable) and the last fetch outcome. Returns updatedAt for venues.propose_live_data.${READ}`,
+    'venues:read',
+    'venue',
+  ],
+  [
+    'venues.propose_live_data',
+    'Propose live data feed',
+    `Propose adding a live data feed (created off), changing its fields, or turning it on or off. The endpoint must be HTTPS on a platform-approved host and carry no credentials; the mapping must give every field the feed kind needs. Revertible: an update is restored, on and off undo each other, a new feed is turned off.${PROPOSE}`,
+    'venues:propose',
+    'venue',
+    'venues.live-data',
   ],
   [
     'venues.propose_catalog_priority',

@@ -7,10 +7,24 @@ const mocks = vi.hoisted(() => ({
   isFeatureEnabled: vi.fn(() => false),
 }))
 
-vi.mock('@pathfinder/db', () => ({
+// The router writes through the canonical connector actions; their audit and lock helpers are the
+// boundary these tests observe, wherever the actions import them from.
+vi.mock('../../../db/src/helpers/audit', () => ({
   writeAuditLogStrict: mocks.writeAuditLogStrict,
+}))
+vi.mock('../../../db/src/helpers/venue-content-lock', () => ({
   lockVenueContentMutation: mocks.lockVenueContentMutation,
 }))
+vi.mock('@pathfinder/db', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>(
+    '../../../db/src/helpers/live-data-connector-actions',
+  )
+  return {
+    ...actual,
+    writeAuditLogStrict: mocks.writeAuditLogStrict,
+    lockVenueContentMutation: mocks.lockVenueContentMutation,
+  }
+})
 vi.mock('@pathfinder/jobs', () => ({ enqueueLiveDataPoll: mocks.enqueueLiveDataPoll }))
 vi.mock('@pathfinder/config', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@pathfinder/config')>()),
@@ -52,8 +66,24 @@ const createInput = {
 }
 
 function makeDb() {
+  const venueFindFirst = vi.fn().mockResolvedValue({ id: VENUE })
+  const connectorFindFirst = vi.fn().mockResolvedValue({
+    id: CONNECTOR,
+    venueId: VENUE,
+    kind: 'SPORTS_SCORE',
+    state: 'ACTIVE',
+    mapping: sportsMapping,
+    endpointUrl: 'https://feeds.example-sports.com/v1/game',
+    pollIntervalSeconds: 60,
+    freshnessBudgetSeconds: 180,
+    lastTestAt: null,
+    updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+  })
+  // The canonical connector actions read and write inside one transaction.
   const tx = {
+    venue: { findFirst: venueFindFirst },
     liveDataConnector: {
+      findFirst: connectorFindFirst,
       count: vi.fn().mockResolvedValue(0),
       create: vi.fn().mockResolvedValue({ id: 'conn_new' }),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -61,21 +91,11 @@ function makeDb() {
     liveDataObservation: { deleteMany: vi.fn().mockResolvedValue({ count: 1 }) },
   }
   const db = {
-    venue: { findFirst: vi.fn().mockResolvedValue({ id: VENUE }) },
+    venue: { findFirst: venueFindFirst },
     liveDataConnector: {
       count: tx.liveDataConnector.count,
       findMany: vi.fn().mockResolvedValue([]),
-      findFirst: vi.fn().mockResolvedValue({
-        id: CONNECTOR,
-        venueId: VENUE,
-        kind: 'SPORTS_SCORE',
-        state: 'ACTIVE',
-        mapping: sportsMapping,
-        endpointUrl: 'https://feeds.example-sports.com/v1/game',
-        pollIntervalSeconds: 60,
-        freshnessBudgetSeconds: 180,
-        lastTestAt: null,
-      }),
+      findFirst: connectorFindFirst,
     },
     tenantFeatureFlag: { findUnique: vi.fn().mockResolvedValue(null) },
     $transaction: vi.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
@@ -168,12 +188,13 @@ describe('liveData router', () => {
     })
 
     it('returns NOT_FOUND for a venue outside the tenant', async () => {
-      const { db } = makeDb()
+      const { db, tx } = makeDb()
       db.venue.findFirst.mockResolvedValue(null)
       await expect(caller('MANAGER', db).liveData.create(createInput)).rejects.toMatchObject({
         code: 'NOT_FOUND',
       })
-      expect(db.$transaction).not.toHaveBeenCalled()
+      expect(tx.liveDataConnector.create).not.toHaveBeenCalled()
+      expect(mocks.writeAuditLogStrict).not.toHaveBeenCalled()
     })
 
     it.each([

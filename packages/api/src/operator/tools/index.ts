@@ -38,6 +38,7 @@ import { venueReadTools } from './venues'
 import { guestModelReadTools } from './guest-model'
 import { guideSettingsReadTools } from './guide-settings'
 import { venueRecommendationReadTools } from './venue-recommendations'
+import { liveDataReadTools } from './live-data'
 import { attentionReadTools } from './attention'
 import { evidenceReadTools } from './evidence'
 
@@ -64,6 +65,7 @@ export const OPERATOR_READ_TOOLS: readonly OperatorReadTool[] = [
   ...guestModelReadTools,
   ...guideSettingsReadTools,
   ...venueRecommendationReadTools,
+  ...liveDataReadTools,
   ...venueBotConfigurationReadTools,
   venueAiConfigurationReadTool,
   venueDistributionReadTool,

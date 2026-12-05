@@ -323,6 +323,7 @@ describe.skipIf(!enabled)(
           'venues.propose_recommendation_policy',
           'venues.propose_catalog_priority',
           'venues.propose_catalog_item',
+          'venues.propose_live_data',
         ].sort(),
       )
     })

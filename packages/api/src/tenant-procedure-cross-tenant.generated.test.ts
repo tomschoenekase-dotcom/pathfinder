@@ -665,6 +665,12 @@ vi.mock('@pathfinder/db', async () => {
     setVenueCatalogItemArchivedAction: draftActions.setVenueCatalogItemArchivedAction,
     setVenueCatalogItemPriorityAction: draftActions.setVenueCatalogItemPriorityAction,
     upsertVenueRecommendationPolicyAction: draftActions.upsertVenueRecommendationPolicyAction,
+    // Live-data connector writes go through the canonical actions, which keep the session tenant.
+    createLiveDataConnectorAction: draftActions.createLiveDataConnectorAction,
+    updateLiveDataConnectorAction: draftActions.updateLiveDataConnectorAction,
+    setLiveDataConnectorEnabledAction: draftActions.setLiveDataConnectorEnabledAction,
+    LiveDataConnectorActionError: draftActions.LiveDataConnectorActionError,
+    LIVE_DATA_ENUM_TO_KIND: draftActions.LIVE_DATA_ENUM_TO_KIND,
     createSourceConnectionDraftAction: vi.fn(
       (
         input: { tenantId: string; venueId: string },

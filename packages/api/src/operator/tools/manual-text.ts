@@ -3,7 +3,7 @@
  * filesystem at runtime (a Next standalone bundle does not ship docs/). A test keeps this equal to
  * the docs file; edit the docs file first, then update this constant to match.
  */
-export const OPERATOR_MANUAL_VERSION = 'torchiko-operator-manual-v21'
+export const OPERATOR_MANUAL_VERSION = 'torchiko-operator-manual-v22'
 
 export const OPERATOR_MANUAL_TEXT = [
   '# Operator manual',
@@ -410,6 +410,12 @@ export const OPERATOR_MANUAL_TEXT = [
   '`venues.propose_recommendation_policy` sets the whole policy at once: `enabled`, `maxBoost` (0-10), `maxUnsolicitedPerSession` (1-3), `factMaxAgeDays`, `availabilityMaxAgeHours`, `expiresAt` and `ownerLabel`. Pass `policy.version` as `expectedVersion`, or null for the first policy. `venues.propose_catalog_priority` sets one active item to LOW, NORMAL or HIGH. Priority is never shown to visitors and only breaks ties between equally relevant, current items; it never changes a fact. Both are revertible with `operator.propose_revert`.',
   '',
   'Item facts: `venues.get_catalog_item` returns one item with `version` and `fields`, exactly the object `venues.propose_catalog_item` takes. To add an item use `action: save` with a lowercase `stableKey` and complete `fields`; to change one, edit the fields you read and send them all back with `itemId` and `expectedVersion`; `archive` hides an item from visitors and `restore` brings it back. Only record verified facts: a price needs `currency` and `priceObservedAt`, availability other than UNKNOWN needs `availabilityObservedAt`, and ingredient or allergen lists you have not checked stay `{ status: unknown, values: [] }`. A revert archives a new item, restores replaced facts, or undoes an archive.',
+  '',
+  '## Live data feeds',
+  '',
+  '`venues.get_live_data` lists every live data feed of a venue (sports scores, ride status, other JSON feeds) with endpoint, field mapping, poll interval, freshness budget, whether each is on, what a visitor would be told now (`liveState`: fresh, stale, unavailable or unknown) and the last fetch and test outcome. `policy` says whether the guide may use live feeds at this venue.',
+  '',
+  '`venues.propose_live_data` adds, changes or turns a feed on or off. `action: create` takes a complete `connector` (name, kind, provider, lowercase resourceId, resourceLabel, endpointUrl, mapping, pollIntervalSeconds, freshnessBudgetSeconds, timezone); a new feed is always created off. `update` takes `connectorId`, `expectedUpdatedAt` and only the `changes`; a new mapping or endpoint clears the stored value until the next fetch. `enable` starts fetching and `disable` stops it and removes the feed from answers at once. The endpoint must be HTTPS on a platform-approved host with no credentials in it, and the mapping must give every field the kind needs; otherwise the proposal is refused before it is recorded. Feeds are never deleted here. A revert restores the changed fields, undoes on or off, or turns a new feed off. Reviewed source connections are not feeds: use `venues.list_source_connections` and `venues.propose_source_connection`.',
   '',
   '## Guest engagement questions',
   '',

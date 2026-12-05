@@ -25,6 +25,7 @@ import { venuesCreateKind } from './venues-create'
 import { VENUE_GUEST_MODEL_KINDS } from './venues-guest-model'
 import { GUIDE_SETTINGS_KINDS } from './guide-settings'
 import { VENUE_RECOMMENDATION_KINDS } from './venue-recommendations'
+import { venueLiveDataKind } from './venue-live-data'
 import { venuesContentChangesetKind } from './venues-content-changeset'
 import { venuesKnowledgeKind } from './venues-knowledge'
 import { venuesPackageImportKind } from './venues-package-import'
@@ -54,6 +55,7 @@ export const OPERATOR_PROPOSAL_KINDS: readonly AnyOperatorProposalKind[] = [
   ...VENUE_AI_CONFIGURATION_KINDS,
   ...GUIDE_SETTINGS_KINDS,
   ...VENUE_RECOMMENDATION_KINDS,
+  venueLiveDataKind,
   venueDistributionChangeKind,
   ...ENGAGEMENT_QUESTION_KINDS,
   venuesUpdateKind,

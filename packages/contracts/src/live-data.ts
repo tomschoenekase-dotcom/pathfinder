@@ -184,6 +184,54 @@ export const liveDataMappingSchema = z
   .strict()
 export type LiveDataMapping = z.infer<typeof liveDataMappingSchema>
 
+const liveDataTimezoneSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .refine((value) => {
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: value })
+      return true
+    } catch {
+      return false
+    }
+  }, 'Use an IANA time zone such as America/New_York')
+
+/**
+ * The editable fields of one live-data connector, shared by the dashboard router and the operator
+ * MCP so both accept exactly the same values. The endpoint host allowlist is checked separately,
+ * because it depends on the deployment.
+ */
+export const liveDataConnectorFieldSchemas = {
+  name: z.string().trim().min(1).max(120),
+  kind: z.enum(LIVE_DATA_KINDS),
+  provider: z.string().trim().min(1).max(80),
+  resourceId: z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .regex(/^[a-z0-9][a-z0-9._-]*$/u, 'Use lowercase letters, digits, dot, dash or underscore'),
+  resourceLabel: z.string().trim().min(1).max(120),
+  endpointUrl: z.string().trim().min(1).max(2048),
+  mapping: liveDataMappingSchema,
+  pollIntervalSeconds: z
+    .number()
+    .int()
+    .min(LIVE_DATA_LIMITS.minPollIntervalSeconds)
+    .max(LIVE_DATA_LIMITS.maxPollIntervalSeconds),
+  freshnessBudgetSeconds: z
+    .number()
+    .int()
+    .min(LIVE_DATA_LIMITS.minFreshnessBudgetSeconds)
+    .max(LIVE_DATA_LIMITS.maxFreshnessBudgetSeconds),
+  timezone: liveDataTimezoneSchema,
+} as const
+
+/** The provider reserved for reviewed source connections; never created or edited as a connector. */
+export const LIVE_DATA_SOURCE_CONNECTION_PROVIDER = 'source_connection_v1'
+
 /** Keys every connector of a kind must map, and with which field type. */
 export const LIVE_DATA_KIND_REQUIREMENTS: Readonly<
   Record<
