@@ -66,17 +66,19 @@ export default async function ExternalCredentialsPage({ params, searchParams }: 
   const query = await searchParams
   const caller = await createAdminCaller()
   try {
-    const client = await caller.admin.getClient({ tenantId })
     const cursor =
       query.credentialCursorCreatedAt && query.credentialCursorId
         ? { createdAt: query.credentialCursorCreatedAt, id: query.credentialCursorId }
         : undefined
-    const page = await caller.admin.listExternalCredentials({
-      tenantId,
-      clientId: tenantId,
-      limit: 25,
-      ...(cursor ? { cursor } : {}),
-    })
+    const [client, page] = await Promise.all([
+      caller.admin.getClient({ tenantId }),
+      caller.admin.listExternalCredentials({
+        tenantId,
+        clientId: tenantId,
+        limit: 25,
+        ...(cursor ? { cursor } : {}),
+      }),
+    ])
     const selectedId = query.credentialId ?? page.items[0]?.id ?? null
     const selectedRow = page.items.find((item) => item.id === selectedId) ?? null
     const loadedDetail =

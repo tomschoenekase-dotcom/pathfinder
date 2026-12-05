@@ -11,8 +11,10 @@ export default async function AdminVenueQrKitPage({ params }: Props) {
   const caller = await createAdminCaller()
 
   try {
-    const data = await caller.admin.getClientVenue({ tenantId, venueId })
-    const venueAsset = await caller.admin.getVenueLaunchAsset({ tenantId, venueId })
+    const [data, venueAsset] = await Promise.all([
+      caller.admin.getClientVenue({ tenantId, venueId }),
+      caller.admin.getVenueLaunchAsset({ tenantId, venueId }),
+    ])
     const guestChatUrl = venueAsset
       ? buildGuestChatUrl(process.env.NEXT_PUBLIC_WEB_URL, data.venue.slug)
       : null
