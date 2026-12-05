@@ -208,8 +208,9 @@ export type UpdateVenueFields = {
   guideNotes?: string | undefined
   category?: string | undefined
   guideMode?: 'location_aware' | 'non_location' | undefined
-  defaultCenterLat?: number | undefined
-  defaultCenterLng?: number | undefined
+  /** Null clears the center (the map then opens on the venue's places). */
+  defaultCenterLat?: number | null | undefined
+  defaultCenterLng?: number | null | undefined
 }
 
 export async function setVenueAvailabilityAction(
@@ -277,7 +278,8 @@ export async function updateVenueAction(
     const effectiveGuideMode = input.fields.guideMode ?? before.guideMode ?? 'location_aware'
     if (
       effectiveGuideMode === 'non_location' &&
-      (input.fields.defaultCenterLat !== undefined || input.fields.defaultCenterLng !== undefined)
+      ((input.fields.defaultCenterLat !== undefined && input.fields.defaultCenterLat !== null) ||
+        (input.fields.defaultCenterLng !== undefined && input.fields.defaultCenterLng !== null))
     ) {
       throw new VenueActionError(
         'INVALID_INPUT',

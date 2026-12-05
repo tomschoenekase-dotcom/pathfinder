@@ -192,12 +192,11 @@ async function revertVenueUpdate(original: StoredOperatorProposal, context: Oper
         ? ''
         : value
   }
-  if (
-    changed.has('defaultCenter') &&
-    before.defaultCenterLat !== null &&
-    before.defaultCenterLng !== null
-  ) {
-    restore.defaultCenter = { lat: before.defaultCenterLat, lng: before.defaultCenterLng }
+  if (changed.has('defaultCenter')) {
+    restore.defaultCenter =
+      before.defaultCenterLat !== null && before.defaultCenterLng !== null
+        ? { lat: before.defaultCenterLat, lng: before.defaultCenterLng }
+        : null
   }
   for (const key of BOT_FIELDS) {
     if (changed.has(key)) restore[key] = before.bot[key]
@@ -247,8 +246,11 @@ async function applyChange(
 
   const details = {
     ...pick(change, DETAIL_FIELDS),
-    ...(change.defaultCenter
-      ? { defaultCenterLat: change.defaultCenter.lat, defaultCenterLng: change.defaultCenter.lng }
+    ...(change.defaultCenter !== undefined
+      ? {
+          defaultCenterLat: change.defaultCenter?.lat ?? null,
+          defaultCenterLng: change.defaultCenter?.lng ?? null,
+        }
       : {}),
   }
   if (nonEmpty(details)) {
@@ -268,7 +270,7 @@ async function applyChange(
     )
     changed.push(
       ...Object.keys(details).filter((key) => !key.startsWith('defaultCenter')),
-      ...(change.defaultCenter ? ['defaultCenter'] : []),
+      ...(change.defaultCenter !== undefined ? ['defaultCenter'] : []),
     )
   }
 
