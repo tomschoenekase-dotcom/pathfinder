@@ -3649,6 +3649,15 @@ const chatReadRouter = router({
       modelMs,
       persistenceMs,
       totalMs,
+      // Which settings produced these timings, so guide.get_speed can compare before and after.
+      ...(generationRuntime
+        ? {
+            settingsRevision: generationRuntime.settingsRevision,
+            model: generationRuntime.model,
+            requestedServiceTier: generationRuntime.requestedServiceTier,
+            requestedReasoningEffort: generationRuntime.requestedReasoningEffort,
+          }
+        : {}),
       ...(streamProjection?.providerFirstTextMs() !== null &&
       streamProjection?.providerFirstTextMs() !== undefined
         ? { providerFirstTextMs: streamProjection.providerFirstTextMs() }

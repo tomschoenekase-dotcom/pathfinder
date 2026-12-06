@@ -19,8 +19,12 @@ const grant = {
 
 function fakeDb(metadata: unknown[], total = metadata.length) {
   const count = vi.fn<(args: any) => Promise<number>>(async () => total)
-  const findMany = vi.fn<(args: any) => Promise<Array<{ metadata: unknown }>>>(async () =>
-    metadata.map((value) => ({ metadata: value })),
+  const findMany = vi.fn<(args: any) => Promise<Array<{ metadata: unknown; occurredAt: Date }>>>(
+    async () =>
+      metadata.map((value, index) => ({
+        metadata: value,
+        occurredAt: new Date(NOW.getTime() - (index + 1) * 60_000),
+      })),
   )
   return {
     count,
@@ -70,6 +74,38 @@ describe('guide.get_speed', () => {
     expect(result.stages.requestFirstTextMs).toEqual({ samples: 2, p50: 400, p90: 900, max: 900 })
     expect(result.stages.modelMs.samples).toBe(2)
     expect(result.stages.embeddingMs).toBeNull()
+    expect(result.bySettings).toHaveLength(1)
+    expect(result.bySettings[0]).toMatchObject({ settingsRevision: null, model: null, answers: 4 })
+  })
+
+  it('splits answers by the settings they ran with, most recently used first', async () => {
+    const fast = {
+      settingsRevision: 'rev-fast',
+      model: 'model-a',
+      requestedServiceTier: 'fast',
+      requestedReasoningEffort: 'low',
+    }
+    const standard = { ...fast, settingsRevision: 'rev-std', requestedServiceTier: 'standard' }
+    const fake = fakeDb([
+      { ...fast, requestFirstTextMs: 300, totalMs: 900 },
+      { ...fast, requestFirstTextMs: 500, totalMs: 1100 },
+      { ...standard, requestFirstTextMs: 1500, totalMs: 4000 },
+    ])
+    const result = await speed(fake.database)
+    expect(result.bySettings.map((group: any) => group.settingsRevision)).toEqual([
+      'rev-fast',
+      'rev-std',
+    ])
+    expect(result.bySettings[0]).toMatchObject({
+      model: 'model-a',
+      requestedServiceTier: 'fast',
+      requestedReasoningEffort: 'low',
+      answers: 2,
+      firstAt: '2026-12-05T11:58:00.000Z',
+      lastAt: '2026-12-05T11:59:00.000Z',
+      requestFirstTextMs: { samples: 2, p50: 300, p90: 500, max: 500 },
+    })
+    expect(result.bySettings[1].totalMs).toEqual({ samples: 1, p50: 4000, p90: 4000, max: 4000 })
   })
 
   it('reads an explicit window and refuses a reversed or oversized one', async () => {

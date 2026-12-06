@@ -53,6 +53,25 @@ export function summarizeStage(values: number[]): StageSummary | null {
   }
 }
 
+const MAX_SETTINGS_GROUPS = 10
+
+function text(metadata: Record<string, unknown>, key: string, max: number): string | null {
+  const value = metadata[key]
+  return typeof value === 'string' && value.length > 0 ? value.slice(0, max) : null
+}
+
+type SettingsGroup = {
+  settingsRevision: string | null
+  model: string | null
+  requestedServiceTier: string | null
+  requestedReasoningEffort: string | null
+  answers: number
+  firstAt: Date
+  lastAt: Date
+  requestFirstTextMs: number[]
+  totalMs: number[]
+}
+
 function timing(metadata: Record<string, unknown>, key: string): number | null {
   const value = metadata[key]
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
@@ -89,11 +108,12 @@ const guideGetSpeed: OperatorReadTool = {
         where,
         orderBy: { occurredAt: 'desc' },
         take: GUIDE_SPEED_MAX_MEASURED,
-        select: { metadata: true },
+        select: { metadata: true, occurredAt: true },
       }),
     ])
 
     const values = new Map<string, number[]>(GUIDE_SPEED_STAGES.map((stage) => [stage, []]))
+    const groups = new Map<string, SettingsGroup>()
     let firstTurns = 0
     let fallbacks = 0
     for (const row of rows) {
@@ -107,6 +127,29 @@ const guideGetSpeed: OperatorReadTool = {
         const value = timing(metadata, stage)
         if (value !== null) values.get(stage)!.push(value)
       }
+      const settings = {
+        settingsRevision: text(metadata, 'settingsRevision', 200),
+        model: text(metadata, 'model', 200),
+        requestedServiceTier: text(metadata, 'requestedServiceTier', 40),
+        requestedReasoningEffort: text(metadata, 'requestedReasoningEffort', 40),
+      }
+      const key = JSON.stringify(settings)
+      const group = groups.get(key) ?? {
+        ...settings,
+        answers: 0,
+        firstAt: row.occurredAt,
+        lastAt: row.occurredAt,
+        requestFirstTextMs: [],
+        totalMs: [],
+      }
+      group.answers += 1
+      if (row.occurredAt < group.firstAt) group.firstAt = row.occurredAt
+      if (row.occurredAt > group.lastAt) group.lastAt = row.occurredAt
+      const firstText = timing(metadata, 'requestFirstTextMs')
+      if (firstText !== null) group.requestFirstTextMs.push(firstText)
+      const total = timing(metadata, 'totalMs')
+      if (total !== null) group.totalMs.push(total)
+      groups.set(key, group)
     }
 
     return {
@@ -118,6 +161,20 @@ const guideGetSpeed: OperatorReadTool = {
       measured: rows.length,
       firstTurns,
       fallbacks,
+      bySettings: [...groups.values()]
+        .sort((a, b) => b.lastAt.getTime() - a.lastAt.getTime())
+        .slice(0, MAX_SETTINGS_GROUPS)
+        .map((group) => ({
+          settingsRevision: group.settingsRevision,
+          model: group.model,
+          requestedServiceTier: group.requestedServiceTier,
+          requestedReasoningEffort: group.requestedReasoningEffort,
+          answers: group.answers,
+          firstAt: group.firstAt.toISOString(),
+          lastAt: group.lastAt.toISOString(),
+          requestFirstTextMs: summarizeStage(group.requestFirstTextMs),
+          totalMs: summarizeStage(group.totalMs),
+        })),
       stages: Object.fromEntries(
         GUIDE_SPEED_STAGES.map((stage) => [stage, summarizeStage(values.get(stage)!)]),
       ),

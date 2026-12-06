@@ -3095,6 +3095,14 @@ const OperatorProposalView = z
   .strict()
 
 const Count = z.number().int().nonnegative()
+const SpeedStage = z
+  .object({
+    samples: Count,
+    p50: z.number().nonnegative(),
+    p90: z.number().nonnegative(),
+    max: z.number().nonnegative(),
+  })
+  .strict()
 /** A measured value that may not exist. `unavailable` is never a zero and never a pass. */
 const Availability = z.enum(['available', 'unavailable'])
 
@@ -4170,19 +4178,29 @@ export const OPERATOR_MCP_OUTPUTS = {
       measured: Count,
       firstTurns: Count,
       fallbacks: Count,
+      /**
+       * The same measured answers grouped by the settings they ran with, most recently used first
+       * (up to 10). Answers recorded before settings were stored have settingsRevision null.
+       */
+      bySettings: z
+        .array(
+          z
+            .object({
+              settingsRevision: z.string().max(200).nullable(),
+              model: z.string().max(200).nullable(),
+              requestedServiceTier: z.string().max(40).nullable(),
+              requestedReasoningEffort: z.string().max(40).nullable(),
+              answers: Count,
+              firstAt: IsoDateTime,
+              lastAt: IsoDateTime,
+              requestFirstTextMs: SpeedStage.nullable(),
+              totalMs: SpeedStage.nullable(),
+            })
+            .strict(),
+        )
+        .max(10),
       /** Milliseconds per stage across measured answers; null when no answer recorded the stage. */
-      stages: z.record(
-        z.string().max(40),
-        z
-          .object({
-            samples: Count,
-            p50: z.number().nonnegative(),
-            p90: z.number().nonnegative(),
-            max: z.number().nonnegative(),
-          })
-          .strict()
-          .nullable(),
-      ),
+      stages: z.record(z.string().max(40), SpeedStage.nullable()),
     })
     .strict(),
   'guide.get_settings': z
@@ -5708,7 +5726,7 @@ const seeds: readonly Seed[] = [
   [
     'guide.get_speed',
     'Get answer speed',
-    `How fast a venue answers visitors: p50, p90 and max milliseconds to the first visible text (requestFirstTextMs), to the finished answer (totalMs), and for each stage (admission, configuration, embedding, retrieval, prompt assembly, model, persistence and others), over a window of up to 31 days (default the last 7). To measure a settings change, read one window before it and one after. A stage counts only the answers that recorded it.${READ}`,
+    `How fast a venue answers visitors: p50, p90 and max milliseconds to the first visible text (requestFirstTextMs), to the finished answer (totalMs), and for each stage (admission, configuration, embedding, retrieval, prompt assembly, model, persistence and others), over a window of up to 31 days (default the last 7). bySettings splits the same answers by the model, Fast tier, reasoning and settings revision they ran with, so a settings change can be compared inside one window. A stage counts only the answers that recorded it.${READ}`,
     'venues:read',
     'venue',
   ],
