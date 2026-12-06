@@ -324,6 +324,7 @@ describe.skipIf(!enabled)(
           'venues.propose_catalog_priority',
           'venues.propose_catalog_item',
           'venues.propose_live_data',
+          'venues.propose_second_layer',
         ].sort(),
       )
     })
