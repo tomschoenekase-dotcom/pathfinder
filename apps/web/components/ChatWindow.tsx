@@ -14,6 +14,7 @@ import styles from './visitor-chat.module.css'
 import { TypingIndicator } from './TypingIndicator'
 import { getChatLanguagePresentation } from './LanguagePicker'
 import { getVisitorUiCopy } from './visitor-ui-copy'
+import { getVisitorVoiceCopy } from './visitor-voice-copy'
 import {
   createComposerTapFocus,
   shouldDismissKeyboardOnSubmit,
@@ -124,6 +125,7 @@ export function ChatWindow({
     sendLabel,
     respondingLabel,
   ] = getVisitorUiCopy(language).shell
+  const voiceCopy = getVisitorVoiceCopy(language)
   const [draft, setDraft] = useState(initialDraft)
   const draftScopeRef = useRef(draftStorageKey)
   const composerId = useId()
@@ -358,19 +360,18 @@ export function ChatWindow({
 
         {voiceCaption?.text.trim() ? (
           <div
-            aria-label="Live voice caption"
+            aria-label={voiceCopy.liveCaption}
             className="mx-auto w-full max-w-2xl rounded-xl border border-[var(--chat-header-border)] bg-[var(--chat-header-bg)] px-4 py-3 text-[var(--chat-text)]"
             dir="auto"
             role="group"
             tabIndex={0}
           >
             <p className="mb-1 text-xs font-semibold text-[var(--chat-text-muted)]">
-              {voiceCaption.interrupted
-                ? 'Guide · Interrupted; finalizing'
-                : 'Guide · Caption in progress'}
+              {voiceCopy.guide} ·{' '}
+              {voiceCaption.interrupted ? voiceCopy.bannerFinalizing : voiceCopy.bannerInProgress}
             </p>
             <p
-              aria-label="Caption text"
+              aria-label={voiceCopy.captionText}
               className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--chat-accent)]"
               tabIndex={0}
             >
@@ -444,7 +445,7 @@ export function ChatWindow({
       <div
         key={voiceCaptionAnnouncementKey}
         className="sr-only"
-        aria-label="Voice caption updates"
+        aria-label={voiceCopy.captionUpdates}
         role="status"
         aria-live="polite"
         aria-atomic="true"

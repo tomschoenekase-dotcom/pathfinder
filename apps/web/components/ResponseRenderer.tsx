@@ -14,6 +14,7 @@ import type {
 import { useHostPlaceAction } from './HostPlaceAction'
 import { PlaceCard } from './PlaceCard'
 import { getConfirmationCancelLabel, useRequestInAppConfirmation } from './InAppConfirmation'
+import { getVisitorLandmarkCopy } from './visitor-ui-copy'
 
 type ResponseRendererProps = {
   content: string
@@ -154,7 +155,10 @@ function PlaceGrid({
   if (!displayablePlaces?.length) return null
 
   return (
-    <div className="grid gap-3 sm:grid-cols-2" aria-label="Recommended places">
+    <div
+      className="grid gap-3 sm:grid-cols-2"
+      aria-label={getVisitorLandmarkCopy(language).recommendedPlaces}
+    >
       {displayablePlaces.map(({ place, photoUrl, imageKey }) => (
         <PlaceCard
           key={place.id}
@@ -256,7 +260,11 @@ export function ResponseRenderer({
           }
           case 'actions':
             return (
-              <div key={index} className="flex flex-wrap gap-2" aria-label="Response actions">
+              <div
+                key={index}
+                className="flex flex-wrap gap-2"
+                aria-label={getVisitorLandmarkCopy(language).responseActions}
+              >
                 {block.actions.map((action) => {
                   if ('href' in action) {
                     const href = safeWebHref(action.href)

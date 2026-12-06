@@ -544,11 +544,8 @@ export function VenueChatFixture({
                 state={voice === 'interrupted' ? 'speaking' : voice}
                 disabled={false}
                 compact
-                error={
-                  voice === 'error'
-                    ? 'Microphone access was denied. You can continue in text or change browser permission and try again.'
-                    : null
-                }
+                error={voice === 'error' ? 'denied' : null}
+                language={language}
                 transcript={
                   voice === 'speaking' || voice === 'interrupted'
                     ? [

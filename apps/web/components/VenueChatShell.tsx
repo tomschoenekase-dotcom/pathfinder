@@ -29,7 +29,13 @@ import {
 } from './VoiceControl'
 import { VisitorSettings } from './VisitorSettings'
 import { getVisitorSettingsCopy } from './visitor-settings-copy'
-import { getVisitorStateCopy, getVisitorUiCopy, localizeVisitorShellError } from './visitor-ui-copy'
+import {
+  getVisitorLandmarkCopy,
+  getVisitorStateCopy,
+  getVisitorUiCopy,
+  localizeVisitorShellError,
+} from './visitor-ui-copy'
+import { getVisitorVoiceCopy } from './visitor-voice-copy'
 import type { ChatMessage, VenueChatPresentation, VenueSummary } from './venue-chat-types'
 import type { NetworkConnectionState } from '../hooks/useNetworkStatus'
 import { isAppleTouchWebKit, useChatViewportHeight } from '../hooks/useChatViewportHeight'
@@ -254,12 +260,12 @@ export function VenueChatShell(props: {
         venueId: venue.id,
         text:
           announcement === 'interrupted'
-            ? 'Voice response interrupted. Finalizing caption.'
-            : 'Voice caption started.',
+            ? getVisitorVoiceCopy(language).announceInterrupted
+            : getVisitorVoiceCopy(language).announceStarted,
         sequence: (current?.venueId === venue.id ? current.sequence : 0) + 1,
       }))
     },
-    [venue.id],
+    [language, venue.id],
   )
   useEffect(() => {
     setVoiceEligible(false)
@@ -389,7 +395,7 @@ export function VenueChatShell(props: {
               {presentation === 'webview' ? (
                 <button
                   type="button"
-                  aria-label="Close guide"
+                  aria-label={getVisitorLandmarkCopy(language).closeGuide}
                   className={styles.back}
                   onClick={bridge.requestClose}
                 >

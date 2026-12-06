@@ -1116,6 +1116,66 @@ const STATE_COPY: Record<SupportedChatLanguage, VisitorStateCopy> = {
   ],
 }
 
+export type VisitorLandmarkCopy = {
+  recommendedPlaces: string
+  responseActions: string
+  closeGuide: string
+}
+
+/** Names screen readers announce for regions and icon-only controls of the visitor chat. */
+const LANDMARK_COPY: Record<SupportedChatLanguage, VisitorLandmarkCopy> = {
+  English: {
+    recommendedPlaces: 'Recommended places',
+    responseActions: 'Response actions',
+    closeGuide: 'Close guide',
+  },
+  Español: {
+    recommendedPlaces: 'Lugares recomendados',
+    responseActions: 'Acciones de la respuesta',
+    closeGuide: 'Cerrar guía',
+  },
+  Français: {
+    recommendedPlaces: 'Lieux recommandés',
+    responseActions: 'Actions de la réponse',
+    closeGuide: 'Fermer le guide',
+  },
+  Deutsch: {
+    recommendedPlaces: 'Empfohlene Orte',
+    responseActions: 'Aktionen zur Antwort',
+    closeGuide: 'Guide schließen',
+  },
+  Italiano: {
+    recommendedPlaces: 'Luoghi consigliati',
+    responseActions: 'Azioni della risposta',
+    closeGuide: 'Chiudi la guida',
+  },
+  Português: {
+    recommendedPlaces: 'Lugares recomendados',
+    responseActions: 'Ações da resposta',
+    closeGuide: 'Fechar guia',
+  },
+  中文: { recommendedPlaces: '推荐地点', responseActions: '回答操作', closeGuide: '关闭导览' },
+  日本語: {
+    recommendedPlaces: 'おすすめの場所',
+    responseActions: '回答のアクション',
+    closeGuide: 'ガイドを閉じる',
+  },
+  한국어: {
+    recommendedPlaces: '추천 장소',
+    responseActions: '답변 작업',
+    closeGuide: '가이드 닫기',
+  },
+  العربية: {
+    recommendedPlaces: 'أماكن مقترحة',
+    responseActions: 'إجراءات الرد',
+    closeGuide: 'إغلاق المرشد',
+  },
+}
+
+export function getVisitorLandmarkCopy(language: SupportedChatLanguage = 'English') {
+  return LANDMARK_COPY[language]
+}
+
 export function getVisitorUiCopy(language: SupportedChatLanguage = 'English') {
   return COPY[language] ?? COPY.English
 }

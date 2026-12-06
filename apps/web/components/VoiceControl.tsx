@@ -10,6 +10,12 @@ import type { CharacterState } from '@pathfinder/contracts/character-system'
 import { useTRPCClient } from '../lib/trpc'
 import { runBoundedClientRequest } from '../lib/bounded-client-request'
 import { getChatLanguagePresentation } from './LanguagePicker'
+import { getVisitorUiCopy } from './visitor-ui-copy'
+import {
+  getVisitorVoiceCopy,
+  type VisitorVoiceCopy,
+  type VoiceErrorKey,
+} from './visitor-voice-copy'
 
 type VoiceState =
   | 'idle'
@@ -79,17 +85,11 @@ function characterStateForVoice(state: VoiceState): CharacterState {
   return 'idle'
 }
 
-function readableError(error: unknown): string {
-  if (error instanceof DOMException && error.name === 'NotAllowedError') {
-    return 'Microphone access was denied. You can continue in text or change browser permission and try again.'
-  }
-  if (error instanceof Error && error.message === 'VOICE_UNSUPPORTED') {
-    return 'Voice is not supported in this browser. You can continue in text.'
-  }
-  if (error instanceof Error && error.message === 'MICROPHONE_REQUEST_TIMEOUT') {
-    return 'The microphone request took too long. Continue in text, check your browser permission, or try voice again.'
-  }
-  return 'Voice could not connect. You can continue in text or try again.'
+function readableError(error: unknown): VoiceErrorKey {
+  if (error instanceof DOMException && error.name === 'NotAllowedError') return 'denied'
+  if (error instanceof Error && error.message === 'VOICE_UNSUPPORTED') return 'unsupported'
+  if (error instanceof Error && error.message === 'MICROPHONE_REQUEST_TIMEOUT') return 'timeout'
+  return 'connect'
 }
 
 async function requestMicrophoneStream(): Promise<MediaStream> {
@@ -115,10 +115,10 @@ async function requestMicrophoneStream(): Promise<MediaStream> {
   }
 }
 
-function voiceStateLabel(state: VoiceState): string {
-  if (state === 'idle') return 'Voice conversation'
-  if (state === 'error') return 'Voice unavailable'
-  return `${state.charAt(0).toUpperCase()}${state.slice(1)}…`
+function voiceStateLabel(state: VoiceState, copy: VisitorVoiceCopy): string {
+  if (state === 'idle') return copy.title
+  if (state === 'error') return copy.unavailable
+  return copy.status[state]
 }
 
 export function VoiceControl({
@@ -155,7 +155,7 @@ export function VoiceControl({
   const [availabilityScopeKey, setAvailabilityScopeKey] = useState<string | null>(null)
   const [browserSupported, setBrowserSupported] = useState(false)
   const [state, setState] = useState<VoiceState>('idle')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<VoiceErrorKey | null>(null)
   const [transcript, setTranscript] = useState<VoiceTranscriptLine[]>([])
   const [liveAssistantCaption, setLiveAssistantCaption] = useState<LiveAssistantCaption | null>(
     null,
@@ -871,7 +871,7 @@ export function VoiceControl({
           )
           finishAssistantTranscript(responseId, 'INTERRUPTED')
         } else if (type === 'error') {
-          setError('The voice connection reported an error. Continue in text or try again.')
+          setError('provider')
           void endSession({ fallbackToText: true, errorCode: 'PROVIDER_EVENT_ERROR' })
         }
       } catch {
@@ -963,25 +963,19 @@ export function VoiceControl({
       peer = new RTCPeerConnection()
       peerRef.current = peer
       const activePeer = peer
-      const failActiveConnection = (errorCode: string, message: string) => {
+      const failActiveConnection = (errorCode: string, message: VoiceErrorKey) => {
         if (!isCurrentAttempt() || peerRef.current !== peer || !sessionIdRef.current) return
         setError(message)
         void endSession({ fallbackToText: true, errorCode })
       }
       peer.onconnectionstatechange = () => {
         if (activePeer.connectionState === 'failed') {
-          failActiveConnection(
-            'CLIENT_NETWORK_FAILED',
-            'The voice network connection was lost. Continue in text or try voice again.',
-          )
+          failActiveConnection('CLIENT_NETWORK_FAILED', 'network')
         }
       }
       peer.oniceconnectionstatechange = () => {
         if (activePeer.iceConnectionState === 'failed') {
-          failActiveConnection(
-            'CLIENT_NETWORK_FAILED',
-            'The voice network connection was lost. Continue in text or try voice again.',
-          )
+          failActiveConnection('CLIENT_NETWORK_FAILED', 'network')
         }
       }
       const audio = document.createElement('audio')
@@ -1000,11 +994,7 @@ export function VoiceControl({
         peer.addTrack(track, stream)
         track.addEventListener?.(
           'ended',
-          () =>
-            failActiveConnection(
-              'MICROPHONE_ENDED',
-              'The microphone stopped. Continue in text or reconnect voice after checking the device.',
-            ),
+          () => failActiveConnection('MICROPHONE_ENDED', 'microphone'),
           { once: true },
         )
       }
@@ -1148,9 +1138,7 @@ export function VoiceControl({
             (cause as { code?: unknown }).code)
           : null
       if (errorCode === 'TOO_MANY_REQUESTS') {
-        setError(
-          'Voice is busy or has reached this venue’s limit. Continue in text and try again later.',
-        )
+        setError('busy')
       } else {
         setError(readableError(cause))
       }
@@ -1169,6 +1157,7 @@ export function VoiceControl({
       error={error}
       transcript={transcript}
       liveAssistantCaption={liveAssistantCaption}
+      language={language}
       onStart={() => void startSession()}
       onEnd={() => void endSession()}
       compact={compact}
@@ -1185,10 +1174,12 @@ export function VoiceControlPanel({
   onStart,
   onEnd,
   compact = false,
+  language = 'English',
 }: {
   state: VoiceState
   disabled: boolean
-  error: string | null
+  error: VoiceErrorKey | null
+  language?: SupportedChatLanguage
   transcript: VoiceTranscriptLine[]
   liveAssistantCaption?: LiveAssistantCaption | null
   onStart: () => void
@@ -1197,6 +1188,9 @@ export function VoiceControlPanel({
 }) {
   const active = state !== 'idle' && state !== 'error'
   const canRetry = state === 'error'
+  const copy = getVisitorVoiceCopy(language)
+  const uiCopy = getVisitorUiCopy(language)
+  const errorText = error ? copy.errors[error] : null
   const transcriptViewportRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -1212,15 +1206,9 @@ export function VoiceControlPanel({
           disabled={disabled || state === 'requesting' || state === 'connecting'}
           onClick={active ? onEnd : onStart}
           className="inline-flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-[var(--chat-border)] bg-[var(--chat-card)] text-[var(--chat-text)] hover:border-[var(--chat-accent)] disabled:cursor-not-allowed disabled:opacity-50"
-          aria-label={
-            active
-              ? 'End voice conversation'
-              : canRetry
-                ? 'Try voice conversation again'
-                : 'Start voice conversation'
-          }
+          aria-label={active ? copy.end : canRetry ? copy.retry : copy.start}
           aria-pressed={active}
-          title={voiceStateLabel(state)}
+          title={voiceStateLabel(state, copy)}
         >
           {active ? (
             <MicOff className="h-4 w-4" aria-hidden="true" />
@@ -1229,7 +1217,7 @@ export function VoiceControlPanel({
           )}
         </button>
         <span className="sr-only" role={error ? 'alert' : 'status'} aria-live="polite">
-          {error ?? (active ? voiceStateLabel(state) : '')}
+          {errorText ?? (active ? voiceStateLabel(state, copy) : '')}
         </span>
       </>
     )
@@ -1243,13 +1231,7 @@ export function VoiceControlPanel({
           disabled={disabled || state === 'requesting' || state === 'connecting'}
           onClick={active ? onEnd : onStart}
           className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--chat-accent)] px-4 text-sm font-semibold text-[var(--chat-accent-contrast)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-          aria-label={
-            active
-              ? 'End voice conversation'
-              : canRetry
-                ? 'Try voice conversation again'
-                : 'Start voice conversation'
-          }
+          aria-label={active ? copy.end : canRetry ? copy.retry : copy.start}
           aria-pressed={active}
         >
           {active ? (
@@ -1257,52 +1239,52 @@ export function VoiceControlPanel({
           ) : (
             <Mic className="h-4 w-4" aria-hidden="true" />
           )}
-          {active ? 'End voice' : canRetry ? 'Try voice again' : 'Talk'}
+          {active ? copy.endShort : canRetry ? copy.retryShort : copy.talk}
         </button>
         <div className="min-w-0 flex-1" role="status" aria-live="polite">
           <p className="flex items-center gap-1.5 text-sm font-medium text-[var(--chat-text)]">
             {state === 'speaking' ? <Volume2 className="h-4 w-4" aria-hidden="true" /> : null}
-            {voiceStateLabel(state)}
+            {voiceStateLabel(state, copy)}
           </p>
           <p className="text-xs text-[var(--chat-text-muted)]">
             {state === 'idle'
-              ? 'Your browser asks before microphone access. You can stop or continue in text.'
+              ? copy.hintIdle
               : state === 'error'
-                ? 'Voice stopped safely. Text chat is still available.'
-                : 'You can interrupt naturally or switch back to text.'}
+                ? copy.hintError
+                : copy.hintActive}
           </p>
         </div>
       </div>
-      {error ? (
+      {errorText ? (
         <p className="mt-2 text-sm text-rose-700" role="alert">
-          {error}
+          {errorText}
         </p>
       ) : null}
       {transcript.length || liveAssistantCaption ? (
         <div
           ref={transcriptViewportRef}
           className="mt-2 max-h-28 space-y-1 overflow-y-auto rounded-sm border-t border-[var(--chat-border)] pt-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--chat-accent)]"
-          aria-label="Voice transcript"
+          aria-label={uiCopy.voice.transcript}
           tabIndex={0}
         >
           {transcript.map((line, index) => (
             <p key={`${line.speaker}-${index}`} dir="auto" className="text-[var(--chat-text)]">
-              <span className="font-semibold">{line.speaker === 'VISITOR' ? 'You' : 'Guide'}:</span>{' '}
+              <span className="font-semibold">
+                {line.speaker === 'VISITOR' ? uiCopy.shell[4] : copy.guide}:
+              </span>{' '}
               {line.text}
               {line.delivery === 'INTERRUPTED' ? (
                 <span className="ml-1 text-xs font-medium text-[var(--chat-text-muted)]">
-                  (interrupted)
+                  {copy.lineInterrupted}
                 </span>
               ) : null}
             </p>
           ))}
           {liveAssistantCaption ? (
             <p dir="auto" className="text-[var(--chat-text)]">
-              <span className="font-semibold">Guide:</span> {liveAssistantCaption.text}
+              <span className="font-semibold">{copy.guide}:</span> {liveAssistantCaption.text}
               <span className="ml-1 text-xs font-medium text-[var(--chat-text-muted)]">
-                {liveAssistantCaption.interrupted
-                  ? '(interrupted; finalizing)'
-                  : '(caption in progress)'}
+                {liveAssistantCaption.interrupted ? copy.captionFinalizing : copy.captionInProgress}
               </span>
             </p>
           ) : null}

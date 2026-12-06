@@ -10,6 +10,7 @@ import {
 import styles from './visitor-settings.module.css'
 import { getChatLanguagePresentation } from './LanguagePicker'
 import { getVisitorSettingsCopy } from './visitor-settings-copy'
+import { getVisitorVoiceCopy } from './visitor-voice-copy'
 import {
   detectBrowserLanguage,
   type VisitorLanguagePreference,
@@ -57,6 +58,7 @@ export function VisitorSettings({
   onVoiceConversationChange,
 }: VisitorSettingsProps) {
   const copy = getVisitorSettingsCopy(language)
+  const voiceCopy = getVisitorVoiceCopy(language)
   const presentation = getChatLanguagePresentation(language)
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -224,9 +226,9 @@ export function VisitorSettings({
             {voiceAvailable ? (
               <label className={`${styles.group} ${styles.switchRow}`}>
                 <span>
-                  <span className={styles.label}>Voice conversation</span>
+                  <span className={styles.label}>{voiceCopy.title}</span>
                   <span id={voiceHintId} className={styles.hint}>
-                    Use your microphone for a spoken conversation. Text chat stays available.
+                    {voiceCopy.settingsHint}
                   </span>
                 </span>
                 <input
@@ -234,7 +236,7 @@ export function VisitorSettings({
                   role="switch"
                   className={styles.switch}
                   checked={voiceConversationEnabled}
-                  aria-label="Voice conversation"
+                  aria-label={voiceCopy.title}
                   aria-describedby={voiceHintId}
                   onChange={(event) => onVoiceConversationChange?.(event.target.checked)}
                 />
