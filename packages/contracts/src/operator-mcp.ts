@@ -260,6 +260,8 @@ export const OPERATOR_ALWAYS_ASK_TOOLS = [
   'reports.propose_generate',
   'reports.propose_publish',
   'reports.propose_configuration',
+  // The employee assistant is a paid entitlement and its link is a credential employees hold.
+  'venues.propose_second_layer',
   // A routine that runs on its own may message people or cost money, so each start is a decision.
   'routines.propose_enable',
   // Both open or continue a customer-visible conversation, so a person decides each time.
@@ -314,6 +316,7 @@ export const OPERATOR_READ_TOOL_NAMES = [
   'venues.get_recommendations',
   'venues.get_catalog_item',
   'venues.get_live_data',
+  'venues.get_second_layer',
   'appearance.get',
   'support.list',
   'operator.get_manual',
@@ -452,6 +455,7 @@ export const OPERATOR_WRITE_TOOL_NAMES = [
   'venues.propose_catalog_priority',
   'venues.propose_catalog_item',
   'venues.propose_live_data',
+  'venues.propose_second_layer',
   'venues.propose_operational_update',
   'venues.propose_operational_update_schedule',
   'venues.propose_operational_update_end',
@@ -1094,6 +1098,7 @@ export const OPERATOR_MCP_INPUTS = {
   'venues.get_recommendations': readInput({ ...venueScope }),
   'venues.get_catalog_item': readInput({ ...venueScope, itemId: Identifier }),
   'venues.get_live_data': readInput({ ...venueScope }),
+  'venues.get_second_layer': readInput({ ...venueScope }),
   'guide.inspect_turn': readInput({
     ...venueScope,
     /** Omit for the venue's most recent completed answer. */
@@ -2011,6 +2016,30 @@ export const OPERATOR_MCP_INPUTS = {
     if (input.action === 'update' && (!input.changes || Object.keys(input.changes).length === 0))
       issue('changes', 'changes needs at least one field when action is update')
     if (input.action !== 'update' && input.changes) issue('changes', 'changes is for update only')
+  }),
+  'venues.propose_second_layer': writeInput({
+    ...venueScope,
+    /** Turn the employee assistant on (issues a new link) or off (the link stops working). */
+    enabled: z.boolean().optional(),
+    /** The name employees see for it, such as Staff or Crew. */
+    label: z.string().trim().min(1).max(40).optional(),
+    /** Issue a new link; the old one stops working at once. */
+    rotateLink: z.literal(true).optional(),
+    /** updatedAt from venues.get_second_layer. */
+    expectedUpdatedAt: IsoDateTime,
+  }).superRefine((input, context) => {
+    if (input.enabled === undefined && input.label === undefined && input.rotateLink === undefined)
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['enabled'],
+        message: 'Give at least one of enabled, label or rotateLink.',
+      })
+    if (input.enabled === false && input.rotateLink)
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['rotateLink'],
+        message: 'A link cannot be issued while turning the employee assistant off.',
+      })
   }),
   'reports.propose_configuration': writeInput({
     ...venueScope,
@@ -4222,6 +4251,19 @@ export const OPERATOR_MCP_OUTPUTS = {
       updatedAt: IsoDateTime,
     })
     .strict(),
+  'venues.get_second_layer': z
+    .object({
+      tenantId: Identifier,
+      venueId: Identifier,
+      /** Whether this venue has the employee assistant (a paid entitlement). */
+      enabled: z.boolean(),
+      label: z.string().max(40),
+      /** Whether a working employee link exists. The link itself is shown only in the client portal. */
+      employeeLinkIssued: z.boolean(),
+      /** Send back as expectedUpdatedAt with venues.propose_second_layer. */
+      updatedAt: IsoDateTime,
+    })
+    .strict(),
   'venues.get_live_data': z
     .object({
       tenantId: Identifier,
@@ -5249,6 +5291,7 @@ export const OPERATOR_MCP_OUTPUTS = {
   'venues.propose_catalog_priority': OperatorWriteResult,
   'venues.propose_catalog_item': OperatorWriteResult,
   'venues.propose_live_data': OperatorWriteResult,
+  'venues.propose_second_layer': OperatorWriteResult,
   'guide.propose_reset': OperatorWriteResult,
   'reports.propose_generate': OperatorWriteResult,
   'reports.propose_publish': OperatorWriteResult,
@@ -6441,6 +6484,21 @@ const seeds: readonly Seed[] = [
     'venues:propose',
     'venue',
     'venues.live-data',
+  ],
+  [
+    'venues.get_second_layer',
+    'Get employee assistant',
+    `Whether a venue has the employee assistant (the second layer staff open with their own link), what employees see it called, and whether a link is issued. The link is never returned here; the client finds it in their portal. Returns updatedAt for venues.propose_second_layer.${READ}`,
+    'venues:read',
+    'venue',
+  ],
+  [
+    'venues.propose_second_layer',
+    'Propose employee assistant setting',
+    `Propose turning the employee assistant on or off, renaming it, or issuing a new link (the old link stops working at once). Turning it on is a paid entitlement and issues a fresh link; turning it off makes the link stop working. Always asks a person. Revertible except for a link rotation: an old link never works again.${PROPOSE}`,
+    'venues:propose',
+    'venue',
+    'venues.second-layer',
   ],
   [
     'venues.propose_catalog_priority',

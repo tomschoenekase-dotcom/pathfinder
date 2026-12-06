@@ -671,6 +671,8 @@ vi.mock('@pathfinder/db', async () => {
     setLiveDataConnectorEnabledAction: draftActions.setLiveDataConnectorEnabledAction,
     LiveDataConnectorActionError: draftActions.LiveDataConnectorActionError,
     LIVE_DATA_ENUM_TO_KIND: draftActions.LIVE_DATA_ENUM_TO_KIND,
+    updateVenueSecondLayerAction: draftActions.updateVenueSecondLayerAction,
+    VenueSecondLayerActionError: draftActions.VenueSecondLayerActionError,
     createSourceConnectionDraftAction: vi.fn(
       (
         input: { tenantId: string; venueId: string },

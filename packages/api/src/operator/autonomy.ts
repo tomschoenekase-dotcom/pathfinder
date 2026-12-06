@@ -51,6 +51,8 @@ export const OPERATOR_ALWAYS_ASK_KINDS: ReadonlySet<string> = new Set([
   'reports.generate',
   'reports.publish',
   'reports.configuration',
+  // A paid entitlement whose link is a credential staff hold.
+  'venues.second-layer',
   'routines.enable',
   // A new customer conversation and a customer-visible reply: a person decides each time.
   'support.create-request',

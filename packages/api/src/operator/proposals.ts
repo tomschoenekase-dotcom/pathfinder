@@ -131,6 +131,8 @@ export const OPERATOR_KIND_REFUSAL_CODES: ReadonlySet<string> = new Set([
   'CATALOG_ITEM_INVALID',
   // A live data feed that can never apply as written (mapping, limit, duplicate, reserved provider).
   'LIVE_DATA_INVALID',
+  // An employee assistant change that cannot apply (for example renaming it while it is off).
+  'SECOND_LAYER_INVALID',
 ])
 
 /** Durable failure codes that make the effect of a FAILED operation first-class and queryable. */

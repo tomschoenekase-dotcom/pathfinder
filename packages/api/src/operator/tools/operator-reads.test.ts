@@ -238,6 +238,7 @@ describe('OPERATOR_READ_TOOLS', () => {
         'venues.get_recommendations',
         'venues.get_catalog_item',
         'venues.get_live_data',
+        'venues.get_second_layer',
         'support.list',
         'operator.get_manual',
         'customers.list',

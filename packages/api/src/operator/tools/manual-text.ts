@@ -3,7 +3,7 @@
  * filesystem at runtime (a Next standalone bundle does not ship docs/). A test keeps this equal to
  * the docs file; edit the docs file first, then update this constant to match.
  */
-export const OPERATOR_MANUAL_VERSION = 'torchiko-operator-manual-v24'
+export const OPERATOR_MANUAL_VERSION = 'torchiko-operator-manual-v25'
 
 export const OPERATOR_MANUAL_TEXT = [
   '# Operator manual',
@@ -418,6 +418,12 @@ export const OPERATOR_MANUAL_TEXT = [
   '`venues.get_live_data` lists every live data feed of a venue (sports scores, ride status, other JSON feeds) with endpoint, field mapping, poll interval, freshness budget, whether each is on, what a visitor would be told now (`liveState`: fresh, stale, unavailable or unknown) and the last fetch and test outcome. `policy` says whether the guide may use live feeds at this venue.',
   '',
   '`venues.propose_live_data` adds, changes or turns a feed on or off. `action: create` takes a complete `connector` (name, kind, provider, lowercase resourceId, resourceLabel, endpointUrl, mapping, pollIntervalSeconds, freshnessBudgetSeconds, timezone); a new feed is always created off. `update` takes `connectorId`, `expectedUpdatedAt` and only the `changes`; a new mapping or endpoint clears the stored value until the next fetch. `enable` starts fetching and `disable` stops it and removes the feed from answers at once. `test` (with `connectorId` only) queues one fetch, also while the feed is off; read `venues.get_live_data` a few seconds later and check `lastTest` before enabling. Tests are limited to one every 30 seconds per feed and have nothing to revert. The endpoint must be HTTPS on a platform-approved host with no credentials in it, and the mapping must give every field the kind needs; otherwise the proposal is refused before it is recorded. Feeds are never deleted here. A revert restores the changed fields, undoes on or off, or turns a new feed off. Reviewed source connections are not feeds: use `venues.list_source_connections` and `venues.propose_source_connection`.',
+  '',
+  '## Employee assistant',
+  '',
+  'The employee assistant (the second layer) is a paid per-venue entitlement: staff open their own guide with a private link and see employee-only content. `venues.get_second_layer` shows whether it is on, what employees see it called (`label`), whether a link is issued, and `updatedAt`. It never returns the link; the client finds the link and its QR code in their portal.',
+  '',
+  '`venues.propose_second_layer` takes `expectedUpdatedAt` and any of `enabled`, `label` (up to 40 characters) and `rotateLink: true`. It always asks a person. Turning it on issues a new link; turning it off makes the link stop working at once; `rotateLink` replaces the link while it stays on. A revert undoes on or off and the label (turning it back on issues a new link), but a rotation cannot be undone because an old link never works again.',
   '',
   '## Guest engagement questions',
   '',

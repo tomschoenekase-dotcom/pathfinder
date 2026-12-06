@@ -117,7 +117,7 @@ const guideGetSettings: OperatorReadTool = {
     const database = context.database
     const venue = await database.venue.findFirst({
       where: { id: input.venueId, tenantId: input.tenantId },
-      select: { name: true },
+      select: { name: true, secondLayerEnabled: true, secondLayerLabel: true },
     })
     if (!venue) throw new OperatorNotFoundError()
     const [{ effective, row }, clientRow, allVenuesRow, bot, knowledge] = await Promise.all([
@@ -232,6 +232,13 @@ const guideGetSettings: OperatorReadTool = {
         {
           changeWith: 'venues.propose_live_data or venues.propose_source_connection',
         },
+      ),
+      setting(
+        'employeeAssistant',
+        'Employee assistant (second layer)',
+        venue.secondLayerEnabled ? `on, shown as "${venue.secondLayerLabel}"` : 'off',
+        venue.secondLayerEnabled ? 'VENUE' : 'NOT_CONFIGURED',
+        { changeWith: 'venues.propose_second_layer' },
       ),
       setting(
         'photoInput',

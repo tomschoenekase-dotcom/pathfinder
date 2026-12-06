@@ -305,6 +305,20 @@ describe('guide.get_settings', () => {
     expect(view.howToChange.join(' ')).toMatch(/guide.propose_reset/u)
   })
 
+  it('shows the employee assistant and where to change it', async () => {
+    const { world, call } = harness()
+    expect(settingOf(await call('guide.get_settings', A), 'employeeAssistant')).toMatchObject({
+      value: 'off',
+      source: 'NOT_CONFIGURED',
+      changeWith: 'venues.propose_second_layer',
+    })
+    Object.assign(world.venues[0]!, { secondLayerEnabled: true, secondLayerLabel: 'Crew' })
+    expect(settingOf(await call('guide.get_settings', A), 'employeeAssistant')).toMatchObject({
+      value: 'on, shown as "Crew"',
+      source: 'VENUE',
+    })
+  })
+
   it('never reads a venue outside the grant', async () => {
     const { call } = harness()
     await expect(

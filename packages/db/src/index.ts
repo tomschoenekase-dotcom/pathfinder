@@ -1417,6 +1417,14 @@ export type {
   LiveDataEndpoint,
 } from './helpers/live-data-connector-actions'
 export {
+  updateVenueSecondLayerAction,
+  VenueSecondLayerActionError,
+} from './helpers/venue-second-layer-actions'
+export type {
+  VenueSecondLayerActor,
+  VenueSecondLayerState,
+} from './helpers/venue-second-layer-actions'
+export {
   getVenueBotConfigurationAction,
   updateVenueBotConfigurationAction,
   venueBotConfigurationSelect,
