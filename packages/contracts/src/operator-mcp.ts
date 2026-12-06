@@ -1112,6 +1112,10 @@ export const OPERATOR_MCP_INPUTS = {
   'operator.get_proposal': readInput({ proposalId: Identifier }),
   'operator.list_proposals': readInput({
     status: OperatorProposalStatus.optional(),
+    /** Narrow to proposals that target this client, this venue, or this kind. */
+    tenantId: Identifier.optional(),
+    venueId: Identifier.optional(),
+    kind: z.string().trim().min(1).max(120).optional(),
     cursor: Cursor.optional(),
   }),
   'operator.get_autonomy': readInput({}),
@@ -5623,7 +5627,7 @@ const seeds: readonly Seed[] = [
   [
     'operator.list_proposals',
     'List proposals',
-    `List proposals, optionally by status.${READ}`,
+    `List proposals, newest first, optionally by status, client (tenantId), venue (venueId) or kind. With venueId and status APPLIED this is the venue change history: what each change did, when, and who authorized it. operator.propose_revert undoes a revertible one.${READ}`,
     'operator:read',
     'platform',
   ],

@@ -178,6 +178,8 @@ Follow it on every task. It describes what the tools do and the rules you work u
   message that arrived after you read the
   request makes your reply `STALE`; read it again. A request is not closed because a draft exists.
 - To undo an applied change, use `operator.propose_revert`. It always needs a human.
+- To see what changed on a venue, call `operator.list_proposals` with `venueId` and `status: APPLIED` (add `kind`
+  to narrow it, for example `guide.settings`). Each entry shows what the change did and when; revert one by its proposalId.
 - `execution.state` on `operator.get_operation` says where approved work is: `awaiting_approval`, `queued`,
   `running`, `needs_recovery` (its worker stopped), `finished`, or `closed`.
 - `operator.cancel_operation` withdraws your own work that has not started. It never undoes what already applied

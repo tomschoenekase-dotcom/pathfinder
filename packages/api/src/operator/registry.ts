@@ -77,6 +77,9 @@ const builtInReads: readonly OperatorReadTool[] = [
         grantId: context.grant.grantId,
         planId: null,
         ...(input.status ? { status: input.status } : {}),
+        ...(input.tenantId ? { targetTenantId: input.tenantId } : {}),
+        ...(input.venueId ? { targetVenueId: input.venueId } : {}),
+        ...(input.kind ? { kind: input.kind } : {}),
       }
       await requireCursorInScope(input.cursor, (id) =>
         context.database.operatorProposal.findFirst({
