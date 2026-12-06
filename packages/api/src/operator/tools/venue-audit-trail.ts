@@ -17,82 +17,66 @@ import {
  * (IP address, user agent) are never selected.
  */
 
-type Owner = { id: string; venueId: string }
+type Owner = { id: string; venueId: string | null }
 type OwnerLookup = (database: OperatorDatabase, tenantId: string, ids: string[]) => Promise<Owner[]>
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu
-const select = { id: true, venueId: true } as const
-
-/** Venue-owned target types and how to find each record's venue. */
-const OWNERS: Readonly<Record<string, { uuid: boolean; lookup: OwnerLookup }>> = {
-  Place: {
-    uuid: false,
-    lookup: (d, tenantId, ids) =>
-      d.place.findMany({ where: { tenantId, id: { in: ids } }, select }),
-  },
-  OperationalUpdate: {
-    uuid: false,
-    lookup: (d, tenantId, ids) =>
-      d.operationalUpdate.findMany({ where: { tenantId, id: { in: ids } }, select }),
-  },
-  LiveDataConnector: {
-    uuid: false,
-    lookup: (d, tenantId, ids) =>
-      d.liveDataConnector.findMany({ where: { tenantId, id: { in: ids } }, select }),
-  },
-  VenueCatalogItem: {
-    uuid: false,
-    lookup: (d, tenantId, ids) =>
-      d.venueCatalogItem.findMany({ where: { tenantId, id: { in: ids } }, select }),
-  },
-  VenueKnowledgeEntry: {
-    uuid: false,
-    lookup: (d, tenantId, ids) =>
-      d.venueKnowledgeEntry.findMany({ where: { tenantId, id: { in: ids } }, select }),
-  },
-  VenuePackage: {
-    uuid: false,
-    lookup: (d, tenantId, ids) =>
-      d.venuePackage.findMany({ where: { tenantId, id: { in: ids } }, select }),
-  },
-  ContentModuleIdentity: {
-    uuid: false,
-    lookup: (d, tenantId, ids) =>
-      d.contentModuleIdentity.findMany({ where: { tenantId, id: { in: ids } }, select }),
-  },
-  VenueFloor: {
-    uuid: true,
-    lookup: (d, tenantId, ids) =>
-      d.venueFloor.findMany({ where: { tenantId, id: { in: ids } }, select }),
-  },
-  VenueLocation: {
-    uuid: true,
-    lookup: (d, tenantId, ids) =>
-      d.venueLocation.findMany({ where: { tenantId, id: { in: ids } }, select }),
-  },
-  VenueLocationConnection: {
-    uuid: true,
-    lookup: (d, tenantId, ids) =>
-      d.venueLocationConnection.findMany({ where: { tenantId, id: { in: ids } }, select }),
-  },
-  VenueMediaAsset: {
-    uuid: true,
-    lookup: (d, tenantId, ids) =>
-      d.venueMediaAsset.findMany({ where: { tenantId, id: { in: ids } }, select }),
-  },
-  VenueMediaDerivative: {
-    uuid: true,
-    lookup: (d, tenantId, ids) =>
-      d.venueMediaDerivative.findMany({ where: { tenantId, id: { in: ids } }, select }),
-  },
-  KnowledgeChangeProposal: {
-    uuid: true,
-    lookup: (d, tenantId, ids) =>
-      d.knowledgeChangeProposal.findMany({ where: { tenantId, id: { in: ids } }, select }),
-  },
+type OwnerDelegate = {
+  findMany(args: {
+    where: { tenantId: string; id: { in: string[] } }
+    select: { id: true; venueId: true }
+  }): Promise<Owner[]>
 }
 
-export const VENUE_AUDIT_TARGET_TYPES = ['Venue', ...Object.keys(OWNERS)] as const
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu
+
+/** `uuid`: the table keys on a uuid column, so a malformed id must never reach the query. */
+function owned(uuid: boolean, delegate: (database: OperatorDatabase) => OwnerDelegate) {
+  const lookup: OwnerLookup = (database, tenantId, ids) =>
+    delegate(database).findMany({
+      where: { tenantId, id: { in: ids } },
+      select: { id: true, venueId: true },
+    })
+  return { uuid, lookup }
+}
+
+/**
+ * Venue-owned target types and how to find each record's venue: content, configuration and the
+ * venue's own work. Visitor sessions, evaluation and agent internals, billing and CRM records are
+ * deliberately left out.
+ */
+const OWNERS: Readonly<Record<string, { uuid: boolean; lookup: OwnerLookup }>> = {
+  Place: owned(false, (d) => d.place),
+  OperationalUpdate: owned(false, (d) => d.operationalUpdate),
+  LiveDataConnector: owned(false, (d) => d.liveDataConnector),
+  VenueCatalogItem: owned(false, (d) => d.venueCatalogItem),
+  VenueKnowledgeEntry: owned(false, (d) => d.venueKnowledgeEntry),
+  VenuePackage: owned(false, (d) => d.venuePackage),
+  ContentModuleIdentity: owned(false, (d) => d.contentModuleIdentity),
+  VenueBotConfiguration: owned(false, (d) => d.venueBotConfiguration),
+  VenueRecommendationPolicy: owned(false, (d) => d.venueRecommendationPolicy),
+  VenueReportConfiguration: owned(false, (d) => d.venueReportConfiguration),
+  VenueSource: owned(false, (d) => d.venueSource),
+  VenueWebsiteOrigin: owned(false, (d) => d.venueWebsiteOrigin),
+  PersonalityProfile: owned(false, (d) => d.personalityProfile),
+  CustomCharacter: owned(false, (d) => d.customCharacter),
+  IntakeUpload: owned(false, (d) => d.intakeUpload),
+  SupportRequest: owned(false, (d) => d.supportRequest),
+  AgentRoutine: owned(false, (d) => d.agentRoutine),
+  OnboardingQuestionLink: owned(false, (d) => d.onboardingQuestionLink),
+  WeeklyReport: owned(false, (d) => d.weeklyReport),
+  MediaIngestionProject: owned(false, (d) => d.mediaIngestionProject),
+  VenueFloor: owned(true, (d) => d.venueFloor),
+  VenueLocation: owned(true, (d) => d.venueLocation),
+  VenueLocationConnection: owned(true, (d) => d.venueLocationConnection),
+  VenueMediaAsset: owned(true, (d) => d.venueMediaAsset),
+  VenueMediaDerivative: owned(true, (d) => d.venueMediaDerivative),
+  KnowledgeChangeProposal: owned(true, (d) => d.knowledgeChangeProposal),
+  NativeVenueDeploymentRelease: owned(true, (d) => d.nativeVenueDeploymentRelease),
+}
+
+/** Target types whose audit rows use the venue id itself as targetId. */
+const VENUE_KEYED = new Set(['Venue', 'VenueDistribution'])
+
+export const VENUE_AUDIT_TARGET_TYPES = [...VENUE_KEYED, ...Object.keys(OWNERS)]
 
 const BATCH = 100
 /** Rows read per call at most; a sparse venue in a busy tenant pages instead of scanning forever. */
@@ -147,7 +131,7 @@ async function venueRows(
   const kept = new Map<string, { deleted: boolean }>()
   const byType = new Map<string, AuditRow[]>()
   for (const row of rows) {
-    if (row.targetType === 'Venue') {
+    if (VENUE_KEYED.has(row.targetType)) {
       if (row.targetId === venueId) kept.set(row.id, { deleted: false })
       continue
     }
@@ -187,7 +171,7 @@ const venuesListAuditTrail: OperatorReadTool = {
     await assertVenueInGrant(context.grant, input.tenantId, input.venueId, context.database)
     const baseWhere = {
       tenantId: input.tenantId,
-      targetType: { in: [...VENUE_AUDIT_TARGET_TYPES] },
+      targetType: { in: VENUE_AUDIT_TARGET_TYPES },
     }
     let position = input.cursor === undefined ? null : decodeKeysetCursor(input.cursor)
     if (position) {

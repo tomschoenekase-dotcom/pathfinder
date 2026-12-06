@@ -6593,7 +6593,7 @@ const seeds: readonly Seed[] = [
   [
     'venues.list_audit_trail',
     'List venue audit trail',
-    `Every recorded change to a venue and what it owns (places, updates, live data, catalog, knowledge, floors, locations, packages, media), newest first, from the dashboard, the MCP or the platform. Each entry names the action, the record, who made it and which fields changed, never the values. A page can hold fewer entries than the limit while nextCursor is set; keep paging until complete.${READ}`,
+    `Every recorded change to a venue and what it owns (content, live data, floors and locations, media, packages and releases, sources and website origins, bot, distribution, recommendation and report settings, personality and characters, uploads, support requests, routines and weekly reports), newest first, from the dashboard, the MCP or the platform. Each entry names the action, the record, who made it and which fields changed, never the values. A page can hold fewer entries than the limit while nextCursor is set; keep paging until complete.${READ}`,
     'venues:read',
     'venue',
   ],

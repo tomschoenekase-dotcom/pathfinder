@@ -180,7 +180,7 @@ Follow it on every task. It describes what the tools do and the rules you work u
 - To undo an applied change, use `operator.propose_revert`. It always needs a human.
 - To see what changed on a venue, call `operator.list_proposals` with `venueId` and `status: APPLIED` (add `kind`
   to narrow it, for example `guide.settings`). Each entry shows what the change did and when; revert one by its proposalId.
-- `venues.list_audit_trail` is the full record: every change to the venue and what it owns, from the dashboard, the MCP
+- `venues.list_audit_trail` is the full record: every change to the venue and what it owns (content, settings, sources, releases, characters, uploads, support requests and reports), from the dashboard, the MCP
   or the platform, with who made it and which fields changed (never the values). Page until `complete`; a page can be
   short while `nextCursor` is set. Use it to answer who changed something; use `operator.list_proposals` to revert.
 - `execution.state` on `operator.get_operation` says where approved work is: `awaiting_approval`, `queued`,

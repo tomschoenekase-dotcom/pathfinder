@@ -87,6 +87,7 @@ function fakeDb(rows: Row[], owners: Record<string, Array<{ id: string; venueId:
     place: delegate('Place'),
     venueFloor: delegate('VenueFloor'),
     operationalUpdate: delegate('OperationalUpdate'),
+    personalityProfile: delegate('PersonalityProfile'),
   }
   return { database, auditFindMany }
 }
@@ -190,6 +191,38 @@ describe('venues.list_audit_trail', () => {
       ),
     ).rejects.toMatchObject({ code: 'INVALID_CURSOR' })
   })
+})
+it('matches venue-keyed rows by the venue id and keeps client-level records out', async () => {
+  const { database } = fakeDb(
+    [
+      row(1, { action: 'venue.distribution.updated', targetType: 'VenueDistribution' }),
+      row(2, {
+        action: 'venue.distribution.updated',
+        targetType: 'VenueDistribution',
+        targetId: 'venue-b',
+      }),
+      row(3, {
+        action: 'personality.updated',
+        targetType: 'PersonalityProfile',
+        targetId: 'profile-client',
+        afterState: { venueId: VENUE },
+      }),
+      row(4, {
+        action: 'personality.updated',
+        targetType: 'PersonalityProfile',
+        targetId: 'profile-venue',
+      }),
+    ],
+    {
+      PersonalityProfile: [
+        { id: 'profile-client', venueId: null as unknown as string },
+        { id: 'profile-venue', venueId: VENUE },
+      ],
+    },
+  )
+  const page = await list(database)
+  expect(page.items.map((item: any) => item.id)).toEqual(['audit-0001', 'audit-0004'])
+  expect(page.items.every((item: any) => item.targetGone === false)).toBe(true)
 })
 
 describe('changedFieldNames', () => {
