@@ -141,7 +141,7 @@
   pointer-events: none;
   background:
     linear-gradient(rgb(5 10 18 / 30%), rgb(5 10 18 / 42%)),
-    url('/space-museum/starry-night-codex-20260929.png') center / cover no-repeat;
+    url('/space-museum/starry-night-codex-20260929.webp') center / cover no-repeat;
 }
 .backdrop {
   position: absolute;
