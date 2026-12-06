@@ -485,7 +485,7 @@ architecture doc that describe subsystems that were never built.
 | I want to… | Go to |
 |---|---|
 | Change how the AI answers | `packages/api/src/lib/venue-context.ts` (prompt) + `routers/chat.ts` (pipeline) |
-| Add a place field | `prisma/schema.prisma` → migration → `schemas/place.ts` → `routers/place.ts` → `embeddings.ts` text builder → dashboard `PlaceForm` |
+| Add a place field | `prisma/schema.prisma` → migration → `schemas/place.ts` → `routers/place.ts` → `embeddings.ts` text builder → operator MCP `packages/api/src/operator/content-changeset.ts` and `packages/contracts/src/venue-package.ts` (the client portal has no place form) |
 | Add an analytics event | `packages/analytics/src/events.ts` (allow-list) then emit server-side |
 | Add a tenant-scoped table | schema + migration + add to `tenanted-tables.ts` |
 | Add a background job | `packages/jobs` (queue + enqueue + type) → `apps/workers` processor; add a scheduler only for cron jobs |

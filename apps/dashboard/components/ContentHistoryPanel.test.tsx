@@ -30,8 +30,6 @@ vi.mock('../lib/trpc', () => ({
 }))
 
 import { ContentHistoryPanel } from './ContentHistoryPanel'
-import { DeletedContentHistoryPanel } from './DeletedContentHistoryPanel'
-import { DeletedVenueHistoryPanel } from './DeletedVenueHistoryPanel'
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -67,39 +65,6 @@ const original = {
   operation: 'CREATE',
   beforeState: null,
   afterState: { name: 'Original' },
-}
-
-const deletedPlace = {
-  ...current,
-  id: '33333333-3333-4333-8333-333333333333',
-  sequence: 3n,
-  operation: 'DELETE',
-  beforeState: { name: 'Deleted place' },
-  afterState: null,
-  createdAt: new Date('2026-08-08T13:00:00Z'),
-}
-
-const deletedVenue = {
-  ...current,
-  id: '44444444-4444-4444-8444-444444444444',
-  sequence: 4n,
-  entityType: 'VENUE',
-  entityId: 'venue-deleted',
-  operation: 'DELETE',
-  beforeState: { name: 'Deleted venue' },
-  afterState: null,
-  createdAt: new Date('2026-08-08T14:00:00Z'),
-}
-
-const restoredPlace = {
-  ...deletedPlace,
-  id: '77777777-7777-4777-8777-777777777777',
-  sequence: 4n,
-  operation: 'REVERT',
-  beforeState: null,
-  afterState: { name: 'Deleted place' },
-  revertedFromId: deletedPlace.id,
-  createdAt: new Date('2026-08-08T13:05:00Z'),
 }
 
 const restoredOriginal = {
@@ -162,71 +127,6 @@ describe('content-history portal controls', () => {
         .getAllByRole('button', { name: 'Restore this state' })
         .every((button) => (button as HTMLButtonElement).disabled),
     ).toBe(true)
-    expect(mocks.refresh).toHaveBeenCalledOnce()
-  })
-
-  it('restores a deleted place from the venue recovery surface', async () => {
-    mocks.listForVenue.mockResolvedValue([deletedPlace])
-    const pendingRestore = deferred<typeof restoredPlace>()
-    mocks.revert.mockReturnValueOnce(pendingRestore.promise)
-    render(<DeletedContentHistoryPanel venueId="venue-1" />)
-
-    fireEvent.click(screen.getByRole('button', { name: 'Review deleted content' }))
-    expect(await screen.findByText('Deleted place')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
-    await waitFor(() =>
-      expect(mocks.revert).toHaveBeenCalledWith({
-        versionId: deletedPlace.id,
-        expectedCurrentVersionId: deletedPlace.id,
-        snapshotSide: 'BEFORE',
-      }),
-    )
-    const section = screen.getByRole('heading', { name: 'Deleted content' }).closest('section')
-    expect(section?.getAttribute('aria-busy')).toBe('true')
-    expect(
-      (screen.getByRole('button', { name: 'Hide deleted content' }) as HTMLButtonElement).disabled,
-    ).toBe(true)
-    expect((screen.getByRole('button', { name: 'Restoring…' }) as HTMLButtonElement).disabled).toBe(
-      true,
-    )
-    pendingRestore.resolve(restoredPlace)
-    expect(await screen.findByRole('status')).toBeTruthy()
-    expect(mocks.listForVenue).toHaveBeenCalledTimes(2)
-    expect(mocks.refresh).toHaveBeenCalledOnce()
-  })
-
-  it('restores a deleted venue and navigates to the recovered route', async () => {
-    mocks.listDeletedVenues.mockResolvedValue([deletedVenue])
-    const pendingRestore = deferred<typeof restoredOriginal>()
-    mocks.revert.mockReturnValueOnce(pendingRestore.promise)
-    render(<DeletedVenueHistoryPanel />)
-
-    fireEvent.click(screen.getByRole('button', { name: 'Review deleted chatbots' }))
-    expect(await screen.findByText('Deleted venue')).toBeTruthy()
-    const restore = screen.getByRole('button', { name: 'Restore' })
-    act(() => {
-      restore.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-      restore.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    })
-    expect(window.confirm).toHaveBeenCalledOnce()
-    expect(mocks.revert).toHaveBeenCalledOnce()
-    const section = screen.getByRole('heading', { name: 'Deleted chatbots' }).closest('section')
-    expect(section?.getAttribute('aria-busy')).toBe('true')
-    expect(
-      (screen.getByRole('button', { name: 'Hide deleted chatbots' }) as HTMLButtonElement).disabled,
-    ).toBe(true)
-    expect((screen.getByRole('button', { name: 'Restoring…' }) as HTMLButtonElement).disabled).toBe(
-      true,
-    )
-    pendingRestore.resolve(restoredOriginal)
-    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/venues/venue-deleted'))
-    expect(mocks.revert).toHaveBeenCalledWith({
-      versionId: deletedVenue.id,
-      expectedCurrentVersionId: deletedVenue.id,
-      snapshotSide: 'BEFORE',
-    })
-    expect(await screen.findByRole('status')).toBeTruthy()
-    expect(mocks.push).toHaveBeenCalledOnce()
     expect(mocks.refresh).toHaveBeenCalledOnce()
   })
 
@@ -361,31 +261,6 @@ describe('content-history portal controls', () => {
     )
   })
 
-  it('ignores an immediately resolved old deleted-content load after venue rerender', async () => {
-    const oldLoad = deferred<(typeof deletedPlace)[]>()
-    mocks.listForVenue.mockReturnValueOnce(oldLoad.promise).mockResolvedValueOnce([])
-    const view = render(<DeletedContentHistoryPanel venueId="venue-1" />)
-    fireEvent.click(screen.getByRole('button', { name: 'Review deleted content' }))
-    await waitFor(() => expect(mocks.listForVenue).toHaveBeenCalledOnce())
-    const oldRequestOptions = mocks.listForVenue.mock.calls[0]?.[1] as { signal?: AbortSignal }
-    expect(oldRequestOptions.signal).toBeInstanceOf(AbortSignal)
-    expect(oldRequestOptions.signal?.aborted).toBe(false)
-
-    view.rerender(<DeletedContentHistoryPanel venueId="venue-2" />)
-    expect(oldRequestOptions.signal?.aborted).toBe(true)
-    oldLoad.resolve([deletedPlace])
-    await act(async () => oldLoad.promise)
-    expect(screen.getByRole('button', { name: 'Review deleted content' })).toBeTruthy()
-    expect(screen.queryByText('Deleted place')).toBeNull()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Review deleted content' }))
-    expect(await screen.findByText('No deleted content in loaded history.')).toBeTruthy()
-    expect(mocks.listForVenue).toHaveBeenLastCalledWith(
-      { venueId: 'venue-2', limit: 100 },
-      { signal: expect.any(AbortSignal) },
-    )
-  })
-
   it('suppresses follow-up history and router refresh when content restore completes after unmount', async () => {
     const pendingRestore = deferred<void>()
     mocks.list.mockResolvedValueOnce([current, original])
@@ -400,41 +275,6 @@ describe('content-history portal controls', () => {
     await act(async () => pendingRestore.promise)
     expect(mocks.list).toHaveBeenCalledOnce()
     expect(mocks.refresh).not.toHaveBeenCalled()
-  })
-
-  it('suppresses late deleted-venue navigation and refresh after unmount', async () => {
-    const pendingRestore = deferred<void>()
-    mocks.listDeletedVenues.mockResolvedValueOnce([deletedVenue])
-    mocks.revert.mockReturnValueOnce(pendingRestore.promise)
-    const view = render(<DeletedVenueHistoryPanel />)
-    fireEvent.click(screen.getByRole('button', { name: 'Review deleted chatbots' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Restore' }))
-    await waitFor(() => expect(mocks.revert).toHaveBeenCalledOnce())
-    view.unmount()
-
-    pendingRestore.resolve(undefined)
-    await act(async () => pendingRestore.promise)
-    expect(mocks.push).not.toHaveBeenCalled()
-    expect(mocks.refresh).not.toHaveBeenCalled()
-  })
-
-  it('does not infer a conflict from message-like generic restore failure', async () => {
-    mocks.listForVenue.mockResolvedValueOnce([deletedPlace])
-    mocks.revert.mockRejectedValueOnce(
-      new Error('Deleted content changed; this message only resembles a conflict.'),
-    )
-    render(<DeletedContentHistoryPanel venueId="venue-1" />)
-    fireEvent.click(screen.getByRole('button', { name: 'Review deleted content' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Restore' }))
-
-    expect((await screen.findByRole('alert')).textContent).toContain(
-      'restore outcome could not be confirmed',
-    )
-    expect(screen.getByRole('button', { name: 'Reload deleted content' })).toBeTruthy()
-    expect((screen.getByRole('button', { name: 'Restore' }) as HTMLButtonElement).disabled).toBe(
-      true,
-    )
-    expect(mocks.refresh).toHaveBeenCalledOnce()
   })
 
   it('reports completed content restore without inviting a duplicate after follow-up history fails', async () => {
@@ -456,24 +296,6 @@ describe('content-history portal controls', () => {
         .getAllByRole('button', { name: 'Restore this state' })
         .every((button) => (button as HTMLButtonElement).disabled),
     ).toBe(true)
-    expect(mocks.revert).toHaveBeenCalledOnce()
-    expect(mocks.refresh).toHaveBeenCalledOnce()
-  })
-
-  it('reports completed deleted-content restore without inviting a duplicate after refresh fails', async () => {
-    mocks.listForVenue
-      .mockResolvedValueOnce([deletedPlace])
-      .mockRejectedValueOnce(new Error('History unavailable'))
-    mocks.revert.mockResolvedValueOnce(restoredPlace)
-    render(<DeletedContentHistoryPanel venueId="venue-1" />)
-    fireEvent.click(screen.getByRole('button', { name: 'Review deleted content' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Restore' }))
-
-    const alert = await screen.findByRole('alert')
-    expect(alert.textContent).toContain('content was restored')
-    expect(alert.textContent).toContain('Do not repeat the restore')
-    expect(screen.getByRole('button', { name: 'Reload deleted content' })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull()
     expect(mocks.revert).toHaveBeenCalledOnce()
     expect(mocks.refresh).toHaveBeenCalledOnce()
   })
@@ -502,23 +324,5 @@ describe('content-history portal controls', () => {
     expect(await screen.findByRole('status')).toBeTruthy()
     expect(window.confirm).toHaveBeenCalledTimes(2)
     expect(mocks.revert).toHaveBeenCalledOnce()
-  })
-
-  it('aborts a deleted-chatbot history load when the recovery surface unmounts', async () => {
-    const pendingLoad = deferred<never>()
-    mocks.listDeletedVenues.mockReturnValueOnce(pendingLoad.promise)
-    const view = render(<DeletedVenueHistoryPanel />)
-
-    fireEvent.click(screen.getByRole('button', { name: 'Review deleted chatbots' }))
-    await waitFor(() => expect(mocks.listDeletedVenues).toHaveBeenCalledOnce())
-    const requestOptions = mocks.listDeletedVenues.mock.calls[0]?.[1] as {
-      signal?: AbortSignal
-    }
-    expect(requestOptions.signal).toBeInstanceOf(AbortSignal)
-    expect(requestOptions.signal?.aborted).toBe(false)
-
-    view.unmount()
-
-    expect(requestOptions.signal?.aborted).toBe(true)
   })
 })
