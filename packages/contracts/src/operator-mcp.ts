@@ -5539,7 +5539,7 @@ const seeds: readonly Seed[] = [
   [
     'venues.propose_bot_configuration',
     'Update bot configuration',
-    `Change typed canonical bot fields at configuration.expectedRevision. configuration.venueId must match venueId. Custom personality requires a valid available profile. Character selections enforce the same global and tenant rollout gates as the dashboard. voiceProfileId is a stored selection; saving it does not prove live voice availability.${PROPOSE}`,
+    `Change typed canonical bot fields at configuration.expectedRevision. configuration.venueId must match venueId. Custom personality requires a valid available profile. Character selections enforce the same global and tenant rollout gates as the dashboard. voiceProfileId is a stored selection; saving it does not prove live voice availability. operator.propose_revert restores exactly the fields a change set, until the configuration changes again.${PROPOSE}`,
     'venues:propose',
     'venue',
     'venues.bot-configuration',

@@ -11,8 +11,10 @@ import { requireCharacterConfigurationRollout } from '../../lib/character-config
 import { assertVenueInGrant, OperatorNotFoundError } from '../grants'
 import {
   OperatorStaleError,
+  type OperatorApplyContext,
   type OperatorProposalKind,
   type OperatorKindContext,
+  type StoredOperatorProposal,
 } from '../proposals'
 import { venueActor } from './shared'
 
@@ -32,6 +34,35 @@ const configInput = OPERATOR_MCP_INPUTS['venues.propose_bot_configuration']
 type ConfigArgs = ReturnType<typeof configInput.parse>
 const authorize = (args: { tenantId: string; venueId: string }, context: OperatorKindContext) =>
   assertVenueInGrant(context.grant, args.tenantId, args.venueId, context.database)
+type BotFields = Omit<ConfigArgs['configuration'], 'venueId' | 'expectedRevision'>
+
+async function writeConfiguration(
+  context: OperatorApplyContext,
+  tenantId: string,
+  venueId: string,
+  expectedRevision: number,
+  fields: BotFields,
+) {
+  if (
+    fields.presentationMode === 'CHARACTER' ||
+    typeof fields.characterKey === 'string' ||
+    typeof fields.customCharacterId === 'string'
+  )
+    await requireCharacterConfigurationRollout(context.database, tenantId, fields.characterKey)
+  return guard(() =>
+    updateVenueBotConfigurationAction(
+      {
+        tenantId,
+        venueId,
+        expectedRevision,
+        fields,
+        actor: venueActor(context.actor, 'OWNER'),
+      },
+      context.database,
+    ),
+  )
+}
+
 export const venueBotConfigurationKind: OperatorProposalKind<ConfigArgs> = {
   kind: 'venues.bot-configuration',
   tool: 'venues.propose_bot_configuration',
@@ -50,29 +81,50 @@ export const venueBotConfigurationKind: OperatorProposalKind<ConfigArgs> = {
     json(await getVenueBotConfigurationAction(args, context.database)),
   apply: async (args, context) => {
     const { venueId, expectedRevision, ...fields } = args.configuration
-    if (
-      fields.presentationMode === 'CHARACTER' ||
-      typeof fields.characterKey === 'string' ||
-      typeof fields.customCharacterId === 'string'
-    )
-      await requireCharacterConfigurationRollout(
-        context.database,
-        args.tenantId,
-        fields.characterKey,
-      )
-    const after = await guard(() =>
-      updateVenueBotConfigurationAction(
-        {
-          tenantId: args.tenantId,
-          venueId,
-          expectedRevision,
-          fields,
-          actor: venueActor(context.actor, 'OWNER'),
-        },
-        context.database,
-      ),
+    const after = await writeConfiguration(
+      context,
+      args.tenantId,
+      venueId,
+      expectedRevision,
+      fields,
     )
     return { result: { venueId: args.venueId, configuration: after }, after: json(after) }
+  },
+  /**
+   * Restores exactly the fields this proposal set to their earlier values, at the revision it
+   * left. Any later change, or a profile or character it used that is gone, makes it stale.
+   */
+  revert: async (original: StoredOperatorProposal, context: OperatorApplyContext) => {
+    const args = configInput.parse(original.args)
+    const before = original.beforeSnapshot as Record<string, unknown> | null
+    const after = original.afterSnapshot as { revision?: unknown } | null
+    if (!before || typeof after?.revision !== 'number') {
+      throw new OperatorStaleError('The original snapshot is incomplete.')
+    }
+    const { venueId } = args.configuration
+    const restore = Object.fromEntries(
+      Object.keys(args.configuration)
+        .filter((key) => key !== 'venueId' && key !== 'expectedRevision')
+        .map((key) => [key, before[key] ?? null]),
+    ) as BotFields
+    try {
+      const restored = await writeConfiguration(
+        context,
+        args.tenantId,
+        venueId,
+        after.revision,
+        restore,
+      )
+      return {
+        result: { venueId: args.venueId, configuration: restored },
+        after: json(restored),
+      }
+    } catch (error) {
+      if (error instanceof OperatorNotFoundError) {
+        throw new OperatorStaleError('A profile or character this used is no longer active.')
+      }
+      throw error
+    }
   },
 }
 const createInput = OPERATOR_MCP_INPUTS['venues.propose_personality_profile_create']

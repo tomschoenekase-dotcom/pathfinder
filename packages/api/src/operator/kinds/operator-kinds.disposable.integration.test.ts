@@ -1248,6 +1248,50 @@ describe.skipIf(!enabled)(
       })
     })
 
+    describe('venues.propose_bot_configuration', () => {
+      const bot = async () =>
+        (await db.venueBotConfiguration.findFirst({
+          where: { tenantId, venueId },
+          select: { revision: true, responseDepth: true, greeting: true, tonePreset: true },
+        }))!
+      const configure = async (fields: Record<string, unknown>) => {
+        const view = await propose('venues.propose_bot_configuration', {
+          tenantId,
+          venueId,
+          configuration: { venueId, expectedRevision: (await bot()).revision, ...fields },
+        })
+        expect((await approve(view)).status).toBe('APPLIED')
+        return view
+      }
+
+      it('revert restores only the fields it set', async () => {
+        const start = await bot()
+        const depth = start.responseDepth === 'DETAILED' ? 'BRIEF' : 'DETAILED'
+        const view = await configure({ responseDepth: depth, greeting: 'Welcome to the garden.' })
+        expect(await bot()).toMatchObject({
+          responseDepth: depth,
+          greeting: 'Welcome to the garden.',
+        })
+        expect((await revert(view.proposalId)).status).toBe('APPLIED')
+        const restored = await bot()
+        expect(restored).toMatchObject({
+          responseDepth: start.responseDepth,
+          greeting: start.greeting,
+          tonePreset: start.tonePreset,
+        })
+        expect(restored.revision).toBe(start.revision + 2)
+      })
+
+      it('a later change makes the revert STALE', async () => {
+        const start = await bot()
+        const depth = start.responseDepth === 'BRIEF' ? 'BALANCED' : 'BRIEF'
+        const view = await configure({ responseDepth: depth })
+        await configure({ greeting: 'Hello again.' })
+        expect((await revert(view.proposalId)).status).toBe('STALE')
+        expect(await bot()).toMatchObject({ responseDepth: depth, greeting: 'Hello again.' })
+      })
+    })
+
     describe('plans', () => {
       it('applies create -> publish -> knowledge in order after one approval', async () => {
         const slug = `plan-${randomUUID().slice(0, 8)}`
