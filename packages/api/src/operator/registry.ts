@@ -28,7 +28,7 @@ import {
 } from './proposals'
 import { OPERATOR_READ_TOOLS } from './tools'
 import { createContextReadTool } from './tools/context'
-import { findOwnedOperation, proposalOperationView } from './tools/operations'
+import { findOwnedOperation, operationStatusWhere, proposalOperationView } from './tools/operations'
 import { withBoundCursor } from './tools/bound-cursor'
 import { pageResult, requireCursorInScope } from './tools/page'
 
@@ -76,7 +76,7 @@ const builtInReads: readonly OperatorReadTool[] = [
       const where = {
         grantId: context.grant.grantId,
         planId: null,
-        ...(input.status ? { status: input.status } : {}),
+        ...operationStatusWhere(input.status, context.now),
         ...(input.tenantId ? { targetTenantId: input.tenantId } : {}),
         ...(input.venueId ? { targetVenueId: input.venueId } : {}),
         ...(input.kind ? { kind: input.kind } : {}),

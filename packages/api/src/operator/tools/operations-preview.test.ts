@@ -26,7 +26,7 @@ const row = {
   previewDigest: previewDigestOf(kind, {}, 'v1'),
   planId: null,
   createdAt: new Date(),
-  expiresAt: new Date(),
+  expiresAt: new Date(Date.now() + 60 * 60 * 1000),
   decidedAt: null,
   appliedAt: null,
   applyClaimedAt: null,

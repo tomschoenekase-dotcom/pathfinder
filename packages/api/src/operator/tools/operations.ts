@@ -28,6 +28,24 @@ type ExecutionState =
   | 'closed'
 
 /** Where the work is, from recorded state only. */
+/**
+ * Pending rows become EXPIRED in the database only when something touches them, so every view and
+ * status filter applies expiry itself: an overdue proposal never shows as PENDING with a dead link.
+ */
+export function asSeen<T extends { status: string; expiresAt: Date }>(row: T, now: Date): T {
+  return row.status === 'PENDING' && row.expiresAt <= now ? { ...row, status: 'EXPIRED' } : row
+}
+
+export function operationStatusWhere(status: string | undefined, now: Date) {
+  if (status === 'PENDING') return { status: 'PENDING' as const, expiresAt: { gt: now } }
+  if (status === 'EXPIRED') {
+    return {
+      OR: [{ status: 'EXPIRED' as const }, { status: 'PENDING' as const, expiresAt: { lte: now } }],
+    }
+  }
+  return status ? { status: status as never } : {}
+}
+
 function executionOf(
   row: Readonly<{
     status: string
@@ -85,7 +103,8 @@ function chatPreview(row: ProposalRow, context: OperatorCallContext) {
 }
 
 /** One proposal as the operator reads it back: status plus what is known about its effect. */
-export function proposalOperationView(row: ProposalRow, context: OperatorCallContext) {
+export function proposalOperationView(stored: ProposalRow, context: OperatorCallContext) {
+  const row = asSeen(stored, context.now)
   return {
     ...proposalView(row, context.config),
     preview: chatPreview(row, context),
@@ -124,7 +143,8 @@ export function proposalOperationView(row: ProposalRow, context: OperatorCallCon
 }
 
 /** A plan's effect comes from its steps, so an early applied step is never hidden by a failure. */
-export async function planOperationView(plan: PlanRow, context: OperatorCallContext) {
+export async function planOperationView(stored: PlanRow, context: OperatorCallContext) {
+  const plan = asSeen(stored, context.now)
   const steps = await context.database.operatorProposal.findMany({
     where: { planId: plan.id },
     select: {
@@ -200,7 +220,7 @@ const listPlans: OperatorReadTool = {
     const size = Math.min(input.limit, PAGE_SIZE)
     const where = {
       grantId: context.grant.grantId,
-      ...(input.status ? { status: input.status } : {}),
+      ...operationStatusWhere(input.status, context.now),
     }
     await requireCursorInScope(input.cursor, (id) =>
       context.database.operatorPlan.findFirst({
