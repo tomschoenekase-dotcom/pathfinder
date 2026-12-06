@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2, ShieldCheck } from 'lucide-react'
-import * as XLSX from 'xlsx'
+import type { WorkBook } from 'xlsx'
 
 import { uploadProspectWorkbook } from '../../lib/prospect-workbook-upload'
 import {
@@ -225,11 +225,23 @@ function stableMapping(mapping: Mapping, selectedSheets: string[]) {
   })
 }
 
+type XlsxModule = typeof import('xlsx')
+let xlsxModule: Promise<XlsxModule> | null = null
+/** The spreadsheet parser is large; load it only once someone picks a file. */
+function loadXlsx(): Promise<XlsxModule> {
+  xlsxModule ??= import('xlsx').catch((error: unknown) => {
+    xlsxModule = null
+    throw error
+  })
+  return xlsxModule
+}
+
 export function ProspectImportWorkbench() {
   const client = useTRPCClient()
   const [file, setFile] = useState<File | null>(null)
   const [buffer, setBuffer] = useState<ArrayBuffer | null>(null)
-  const [workbook, setWorkbook] = useState<XLSX.WorkBook | null>(null)
+  const [workbook, setWorkbook] = useState<WorkBook | null>(null)
+  const [xlsx, setXlsx] = useState<XlsxModule | null>(null)
   const [sheets, setSheets] = useState<SheetMeta[]>([])
   const [selectedSheets, setSelectedSheets] = useState<string[]>([])
   const [mapping, setMapping] = useState<Mapping>(initialMapping)
@@ -251,10 +263,10 @@ export function ProspectImportWorkbench() {
   }, [selectedSheets, sheets])
 
   const preview = useMemo(() => {
-    if (!workbook || !selectedSheets[0]) return []
+    if (!workbook || !xlsx || !selectedSheets[0]) return []
     const sheet = workbook.Sheets[selectedSheets[0]]
     if (!sheet) return []
-    return XLSX.utils
+    return xlsx.utils
       .sheet_to_json<Record<string, unknown>>(sheet, {
         defval: '',
         raw: false,
@@ -262,7 +274,7 @@ export function ProspectImportWorkbench() {
       })
       .slice(0, 8)
       .map((row) => mappedRow(row, mapping, selectedSheets[0]!))
-  }, [mapping, selectedSheets, workbook])
+  }, [mapping, selectedSheets, workbook, xlsx])
 
   const loadHistory = useCallback(async () => {
     historyController.current?.abort()
@@ -342,6 +354,7 @@ export function ProspectImportWorkbench() {
     try {
       const data = await selected.arrayBuffer()
       if (extension === 'xlsx') inspectXlsxArchive(data)
+      const XLSX = await loadXlsx()
       const parsed = XLSX.read(data, { cellDates: true, dense: true })
       const metadata = parsed.SheetNames.slice(0, 100).map((name, index) => {
         const sheet = parsed.Sheets[name]
@@ -359,6 +372,7 @@ export function ProspectImportWorkbench() {
       const likelyDataSheets = metadata.filter((sheet) => sheet.columns.includes('venue_name'))
       setFile(selected)
       setBuffer(data)
+      setXlsx(XLSX)
       setWorkbook(parsed)
       setSheets(metadata)
       setSelectedSheets(
