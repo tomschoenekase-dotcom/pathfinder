@@ -32,6 +32,7 @@ export function TorchikoWordmark({
           Torchiko
         </span>
       ) : (
+        // eslint-disable-next-line @next/next/no-img-element -- a static brand asset with a text fallback on error
         <img
           ref={imageRef}
           src={`/brand/torchiko-wordmark-${inverse ? 'inverse' : 'light'}-480w.png`}

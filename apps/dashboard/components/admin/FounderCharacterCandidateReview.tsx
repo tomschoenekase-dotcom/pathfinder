@@ -225,6 +225,7 @@ export function FounderCharacterCandidateReview({ candidates, onDecision }: Prop
               </div>
               <div className="mt-4 flex min-h-40 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
                 {href && !isFailed ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- short-lived signed preview URLs, not optimizable assets
                   <img
                     src={href}
                     alt={`${candidate.displayName} candidate preview`}

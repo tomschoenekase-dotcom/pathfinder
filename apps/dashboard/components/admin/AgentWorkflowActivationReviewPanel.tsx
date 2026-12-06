@@ -262,6 +262,7 @@ export function AgentWorkflowActivationReviewPanel({
         if (started === generation.current && scopeRef.current === scope)
           setTransitionHeadsLoading(false)
       })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- client is the provider's stable client; reload per scope only
   }, [scope, tenantId, venueId])
   useEffect(() => {
     if (!busyRef.current) setPage(initialPage)
