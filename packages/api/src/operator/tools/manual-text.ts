@@ -376,6 +376,7 @@ export const OPERATOR_MANUAL_TEXT = [
   'To "put it back", use `operator.propose_revert` with the proposalId from `guide.propose_settings` (restores the previous venue values; refused as STALE if something changed since), or `guide.propose_reset` with the settings that should inherit their default again.',
   '',
   'To check "did the next answer use it?", call `guide.inspect_turn` (latest completed answer by default, or pass sessionId and turnSequence). It reports the model that ran, the requested tier, the tier the provider reported, `fastConfirmed` (`confirmed` only when the provider said fast), reasoning effort, tools invoked and venue record ids used. `not_recorded` means the answer predates runtime recording or was a fallback; never infer what ran.',
+  'To check how fast a venue answers, call `guide.get_speed`. It returns p50, p90 and max milliseconds to the first visible text (`requestFirstTextMs`), to the finished answer (`totalMs`) and for each stage, over up to 31 days (default the last 7). To judge a model, Fast or reasoning change, read the window before the change and the window after it, and compare `requestFirstTextMs` first: that is what visitors feel. Few answers make percentiles noisy; say so when `measured` is small.',
   '',
   'Voice and answer depth stay in `venues.propose_bot_configuration`; `guide.get_settings` shows them beside the model settings. Unrestricted web search is never available to visitors.',
   '',

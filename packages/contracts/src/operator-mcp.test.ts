@@ -92,6 +92,7 @@ const EXPECTED_TOOLS = [
   'venues.get_guest_model',
   'guide.get_settings',
   'guide.inspect_turn',
+  'guide.get_speed',
   'appearance.get',
   'support.list',
   'operator.get_manual',

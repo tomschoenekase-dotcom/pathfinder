@@ -235,6 +235,7 @@ describe('OPERATOR_READ_TOOLS', () => {
         'venues.get_guest_model',
         'guide.get_settings',
         'guide.inspect_turn',
+        'guide.get_speed',
         'venues.get_recommendations',
         'venues.get_catalog_item',
         'venues.get_live_data',

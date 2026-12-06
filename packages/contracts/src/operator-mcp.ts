@@ -313,6 +313,7 @@ export const OPERATOR_READ_TOOL_NAMES = [
   'venues.get_guest_model',
   'guide.get_settings',
   'guide.inspect_turn',
+  'guide.get_speed',
   'venues.get_recommendations',
   'venues.get_catalog_item',
   'venues.get_live_data',
@@ -1096,6 +1097,21 @@ export const OPERATOR_MCP_INPUTS = {
   'venues.get_guest_link': readInput({ ...venueScope }),
   'venues.get_guest_model': readInput({ ...venueScope }),
   'guide.get_settings': readInput({ ...venueScope }),
+  'guide.get_speed': readInput({
+    ...venueScope,
+    /** Window start; default 7 days before `to`. The window is at most 31 days. */
+    from: IsoDateTime.optional(),
+    /** Window end; default now. */
+    to: IsoDateTime.optional(),
+  }).superRefine((value, ctx) => {
+    if (!value.from || !value.to) return
+    const span = Date.parse(value.to) - Date.parse(value.from)
+    if (span <= 0)
+      ctx.addIssue({ code: 'custom', path: ['from'], message: 'from must be before to' })
+    if (span > 31 * 24 * 60 * 60 * 1000) {
+      ctx.addIssue({ code: 'custom', path: ['from'], message: 'The window is at most 31 days.' })
+    }
+  }),
   'venues.get_recommendations': readInput({ ...venueScope }),
   'venues.get_catalog_item': readInput({ ...venueScope, itemId: Identifier }),
   'venues.get_live_data': readInput({ ...venueScope }),
@@ -4142,6 +4158,33 @@ export const OPERATOR_MCP_OUTPUTS = {
         .max(10),
     })
     .strict(),
+  'guide.get_speed': z
+    .object({
+      tenantId: Identifier,
+      venueId: Identifier,
+      from: IsoDateTime,
+      to: IsoDateTime,
+      /** Completed visitor answers in the window. */
+      answers: Count,
+      /** Answers measured: the newest 5000 when there are more. */
+      measured: Count,
+      firstTurns: Count,
+      fallbacks: Count,
+      /** Milliseconds per stage across measured answers; null when no answer recorded the stage. */
+      stages: z.record(
+        z.string().max(40),
+        z
+          .object({
+            samples: Count,
+            p50: z.number().nonnegative(),
+            p90: z.number().nonnegative(),
+            max: z.number().nonnegative(),
+          })
+          .strict()
+          .nullable(),
+      ),
+    })
+    .strict(),
   'guide.get_settings': z
     .object({
       tenantId: Identifier,
@@ -5659,6 +5702,13 @@ const seeds: readonly Seed[] = [
     'guide.get_settings',
     'Get guide settings',
     `Start here for "what can I change for this venue?" and "what is it using now?". Lists every guide setting for one venue (model, Fast, reasoning, voice, answer depth, web search and other lookups) with its effective value, where that value comes from (Torchiko default, client default or this venue), the choices valid for the current model, and the tool that changes it. Also returns revision for guide.propose_settings.${READ}`,
+    'venues:read',
+    'venue',
+  ],
+  [
+    'guide.get_speed',
+    'Get answer speed',
+    `How fast a venue answers visitors: p50, p90 and max milliseconds to the first visible text (requestFirstTextMs), to the finished answer (totalMs), and for each stage (admission, configuration, embedding, retrieval, prompt assembly, model, persistence and others), over a window of up to 31 days (default the last 7). To measure a settings change, read one window before it and one after. A stage counts only the answers that recorded it.${READ}`,
     'venues:read',
     'venue',
   ],

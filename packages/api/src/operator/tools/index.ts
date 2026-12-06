@@ -41,6 +41,7 @@ import { venueRecommendationReadTools } from './venue-recommendations'
 import { liveDataReadTools } from './live-data'
 import { secondLayerReadTools } from './second-layer'
 import { venueAuditTrailReadTools } from './venue-audit-trail'
+import { guideSpeedReadTools } from './guide-speed'
 import { attentionReadTools } from './attention'
 import { evidenceReadTools } from './evidence'
 
@@ -70,6 +71,7 @@ export const OPERATOR_READ_TOOLS: readonly OperatorReadTool[] = [
   ...liveDataReadTools,
   ...secondLayerReadTools,
   ...venueAuditTrailReadTools,
+  ...guideSpeedReadTools,
   ...venueBotConfigurationReadTools,
   venueAiConfigurationReadTool,
   venueDistributionReadTool,
