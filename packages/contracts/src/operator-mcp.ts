@@ -4180,7 +4180,7 @@ export const OPERATOR_MCP_OUTPUTS = {
       fallbacks: Count,
       /**
        * The same measured answers grouped by the settings they ran with, most recently used first
-       * (up to 10). Answers recorded before settings were stored have settingsRevision null.
+       * (up to 10). settingsRevision is null for answers that called no model (fixed replies, fallbacks) and for answers recorded before settings were stored.
        */
       bySettings: z
         .array(
