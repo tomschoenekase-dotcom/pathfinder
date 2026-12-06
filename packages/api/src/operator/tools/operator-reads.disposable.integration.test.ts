@@ -407,6 +407,84 @@ describe.skipIf(!enabled)(
       await expect(call('venues.list', { tenantId, cursor: 'o:25' })).rejects.toThrow()
     })
 
+    it('venues.list_audit_trail reads the venue and its records, never another venue', async () => {
+      const place = await withTenantIsolationBypass(() =>
+        db.place.create({
+          data: { tenantId, venueId, name: `Example Lawn ${suffix}`, type: 'attraction' },
+          select: { id: true },
+        }),
+      )
+      const actor = { tenantId, actorId: 'user_owner', actorRole: 'OWNER' }
+      await withTenantIsolationBypass(() =>
+        db.auditLog.createMany({
+          data: [
+            {
+              ...actor,
+              action: 'place.updated',
+              targetType: 'Place',
+              targetId: place.id,
+              beforeState: { name: 'Before', venueId },
+              afterState: { name: 'After', venueId },
+              ipAddress: '203.0.113.9',
+            },
+            // A non-uuid id against a uuid-keyed table must be skipped, not sent to Postgres.
+            { ...actor, action: 'floor.updated', targetType: 'VenueFloor', targetId: 'legacy-id' },
+            {
+              ...actor,
+              action: 'place.deleted',
+              targetType: 'Place',
+              targetId: `gone-${suffix}`,
+              beforeState: { venueId, name: 'Removed' },
+            },
+          ],
+        }),
+      )
+      const page = await call('venues.list_audit_trail', { tenantId, venueId, limit: 25 })
+      const actions = page.items.map((item: any) => item.action)
+      expect(actions).toEqual(expect.arrayContaining(['place.updated', 'place.deleted']))
+      expect(actions).not.toContain('floor.updated')
+      expect(
+        page.items.some((item: any) => item.targetType === 'Venue' && item.targetId === venueId),
+      ).toBe(true)
+      expect(
+        page.items.every((item: any) => item.targetType !== 'Venue' || item.targetId === venueId),
+      ).toBe(true)
+      const updated = page.items.find((item: any) => item.action === 'place.updated')
+      expect(updated).toMatchObject({ targetGone: false, changedFields: ['name'] })
+      expect(page.items.find((item: any) => item.action === 'place.deleted').targetGone).toBe(true)
+      expect(JSON.stringify(page)).not.toContain('203.0.113.9')
+      await expect(
+        call('venues.list_audit_trail', { tenantId, venueId: otherVenueId }),
+      ).rejects.toBeInstanceOf(OperatorNotFoundError)
+    })
+
+    it('guide.get_speed summarizes recorded answer timings for the venue only', async () => {
+      const now = Date.now()
+      await withTenantIsolationBypass(() =>
+        db.analyticsEvent.createMany({
+          data: [400, 800, 1200].map((ms, index) => ({
+            tenantId,
+            venueId,
+            eventType: 'message.received',
+            occurredAt: new Date(now - (index + 1) * 60_000),
+            metadata: { requestFirstTextMs: ms, totalMs: ms * 2, firstTurn: index === 0 },
+          })),
+        }),
+      )
+      const speed = await call('guide.get_speed', { tenantId, venueId })
+      expect(speed).toMatchObject({ answers: 3, measured: 3, firstTurns: 1, fallbacks: 0 })
+      expect(speed.stages.requestFirstTextMs).toEqual({
+        samples: 3,
+        p50: 800,
+        p90: 1200,
+        max: 1200,
+      })
+      expect(speed.stages.modelMs).toBeNull()
+      await expect(
+        call('guide.get_speed', { tenantId, venueId: otherVenueId }),
+      ).rejects.toBeInstanceOf(OperatorNotFoundError)
+    })
+
     it('venues.get_readiness is tenant and venue scoped', async () => {
       const readiness = await call('venues.get_readiness', { tenantId, venueId })
       expect(readiness.venueId).toBe(venueId)
