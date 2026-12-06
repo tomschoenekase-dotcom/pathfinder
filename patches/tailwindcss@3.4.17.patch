@@ -1,0 +1,27 @@
+diff --git a/lib/util/formatVariantSelector.js b/lib/util/formatVariantSelector.js
+index 8e778e85eab346d2bfd1a0a91aa48709c858927d..1c7968954b93384fdd6ef63fff7eed6a47a2a509 100644
+--- a/lib/util/formatVariantSelector.js
++++ b/lib/util/formatVariantSelector.js
+@@ -213,7 +213,8 @@ function finalizeSelector(current, formats, { context , candidate , base  }) {
+     // Remove unnecessary pseudo selectors that we used as placeholders
+     selector.walkPseudos((p)=>{
+         if (p.value === MERGE) {
+-            p.replaceWith(p.nodes);
++            // Spread: the hardened postcss-selector-parser serializes only real nodes, not arrays.
++            p.replaceWith(...p.nodes);
+         }
+     });
+     // Move pseudo elements to the end of the selector (if necessary)
+diff --git a/src/util/formatVariantSelector.js b/src/util/formatVariantSelector.js
+index 6ba6f2cb2b43a987c7cfcec444a15947f10eca4d..57c33618cce4040df2dac222aca060c961cee1ff 100644
+--- a/src/util/formatVariantSelector.js
++++ b/src/util/formatVariantSelector.js
+@@ -249,7 +249,7 @@ export function finalizeSelector(current, formats, { context, candidate, base })
+   // Remove unnecessary pseudo selectors that we used as placeholders
+   selector.walkPseudos((p) => {
+     if (p.value === MERGE) {
+-      p.replaceWith(p.nodes)
++      p.replaceWith(...p.nodes)
+     }
+   })
+ 

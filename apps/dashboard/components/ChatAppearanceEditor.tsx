@@ -1,5 +1,6 @@
 'use client'
 
+import { ChevronDown } from 'lucide-react'
 import { useId, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 
@@ -165,9 +166,10 @@ export function ChatAppearanceEditor({
           <details className="group rounded-xl border border-pf-light">
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 text-sm font-semibold text-pf-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pf-accent">
               Advanced colours and layout
-              <span aria-hidden="true" className="transition group-open:rotate-180">
-                ⌄
-              </span>
+              <ChevronDown
+                aria-hidden="true"
+                className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180"
+              />
             </summary>
             <fieldset
               className="space-y-5 border-t border-pf-light p-3"

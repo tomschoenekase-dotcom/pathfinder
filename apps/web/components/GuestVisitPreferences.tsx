@@ -1,5 +1,6 @@
 'use client'
 
+import { ChevronDown } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { GuestVisitContextInput } from '@pathfinder/contracts/guest-visit-context'
 
@@ -105,10 +106,14 @@ export function GuestVisitPreferences({
   }
 
   return (
-    <details className="rounded-2xl border border-[var(--chat-border)] bg-[var(--chat-card)] text-[var(--chat-text)] shadow-sm">
+    <details className="group rounded-2xl border border-[var(--chat-border)] bg-[var(--chat-card)] text-[var(--chat-text)] shadow-sm">
       <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--chat-accent)] focus-visible:ring-inset">
         <span className="inline-flex items-center gap-2">
-          Your visit <span aria-hidden="true">⌄</span>
+          Your visit
+          <ChevronDown
+            aria-hidden="true"
+            className="h-4 w-4 text-[var(--chat-text-muted)] transition-transform group-open:rotate-180"
+          />
         </span>
       </summary>
       <div className="border-t border-[var(--chat-border)] px-4 pb-4 pt-3">
