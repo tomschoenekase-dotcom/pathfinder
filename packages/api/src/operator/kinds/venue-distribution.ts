@@ -8,12 +8,62 @@ import {
 } from '@pathfinder/db'
 
 import { assertVenueInGrant, OperatorNotFoundError } from '../grants'
-import { OperatorStaleError, type OperatorKindContext, type OperatorProposalKind } from '../proposals'
+import {
+  OperatorStaleError,
+  type OperatorApplyContext,
+  type OperatorKindContext,
+  type OperatorProposalKind,
+  type StoredOperatorProposal,
+} from '../proposals'
 import { operatorReason } from './shared'
 
 const schema = OPERATOR_MCP_INPUTS['venues.propose_distribution_change']
 type Args = ReturnType<typeof schema.parse>
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as JsonValue
+
+type DistributionSnapshot = {
+  websiteState: 'ENABLED' | 'DISABLED'
+  appState: 'ENABLED' | 'DISABLED'
+  revision: number
+}
+
+async function applyChange(
+  context: OperatorApplyContext,
+  args: Args,
+  expectedRevision: number,
+  change: Args['change'],
+  reason: string,
+) {
+  try {
+    const after = await applyVenueDistributionChangeAction(
+      {
+        tenantId: args.tenantId,
+        venueId: args.venueId,
+        expectedRevision,
+        change,
+        reason: `${reason} ${operatorReason(context.proposalId)}`.slice(0, 500),
+        actor: { type: 'HUMAN', id: context.actor.id, role: 'PLATFORM_ADMIN' },
+      },
+      context.database,
+    )
+    const state = await readVenueDistributionState(context.database, args.tenantId, args.venueId)
+    return {
+      result: {
+        venueId: args.venueId,
+        revision: after.revision,
+        websiteState: after.websiteState,
+        appState: after.appState,
+      },
+      after: json(state),
+    }
+  } catch (error) {
+    if (error instanceof VenueDistributionActionError && error.code === 'CONFLICT')
+      throw new OperatorStaleError(error.message)
+    if (error instanceof VenueDistributionActionError && error.code === 'NOT_FOUND')
+      throw new OperatorNotFoundError()
+    throw error
+  }
+}
 
 /**
  * Visitor distribution (website/app embedding and allowed origins) through the canonical
@@ -26,7 +76,10 @@ export const venueDistributionChangeKind: OperatorProposalKind<Args> = {
   capability: 'venues:propose',
   parse(raw) {
     const args = schema.parse(raw)
-    if (args.change.kind !== 'SET_SURFACE' && normalizeVenueWebsiteOrigin(args.change.origin) !== args.change.origin)
+    if (
+      args.change.kind !== 'SET_SURFACE' &&
+      normalizeVenueWebsiteOrigin(args.change.origin) !== args.change.origin
+    )
       throw new Error('Use an exact normalized HTTPS origin such as https://www.example.org')
     return args
   },
@@ -37,7 +90,9 @@ export const venueDistributionChangeKind: OperatorProposalKind<Args> = {
   },
   targetVersion: async (args) => String(args.expectedRevision),
   currentVersion: async (args, context) =>
-    String((await readVenueDistributionState(context.database, args.tenantId, args.venueId)).revision),
+    String(
+      (await readVenueDistributionState(context.database, args.tenantId, args.venueId)).revision,
+    ),
   snapshot: async (args, context) =>
     json(await readVenueDistributionState(context.database, args.tenantId, args.venueId)),
   describe: (args) => ({
@@ -50,26 +105,34 @@ export const venueDistributionChangeKind: OperatorProposalKind<Args> = {
     ],
   }),
   async apply(args, context) {
-    try {
-      const after = await applyVenueDistributionChangeAction(
-        {
-          tenantId: args.tenantId,
-          venueId: args.venueId,
-          expectedRevision: args.expectedRevision,
-          change: args.change,
-          reason: `${args.reason} ${operatorReason(context.proposalId)}`.slice(0, 500),
-          actor: { type: 'HUMAN', id: context.actor.id, role: 'PLATFORM_ADMIN' },
-        },
-        context.database,
-      )
-      const state = await readVenueDistributionState(context.database, args.tenantId, args.venueId)
-      return { result: { venueId: args.venueId, revision: after.revision, websiteState: after.websiteState, appState: after.appState }, after: json(state) }
-    } catch (error) {
-      if (error instanceof VenueDistributionActionError && error.code === 'CONFLICT')
-        throw new OperatorStaleError(error.message)
-      if (error instanceof VenueDistributionActionError && error.code === 'NOT_FOUND')
-        throw new OperatorNotFoundError()
-      throw error
+    return applyChange(context, args, args.expectedRevision, args.change, args.reason)
+  },
+  /**
+   * Applies the opposite change at the revision this one left: a surface goes back to its earlier
+   * state, an allowed origin is revoked, a revoked origin is allowed again. Any later
+   * distribution change makes it stale.
+   */
+  async revert(original: StoredOperatorProposal, context: OperatorApplyContext) {
+    if (!context.allowedUserIds?.has(context.grant.userId)) throw new OperatorNotFoundError()
+    const args = schema.parse(original.args)
+    const before = original.beforeSnapshot as DistributionSnapshot | null
+    const after = original.afterSnapshot as DistributionSnapshot | null
+    if (!before || typeof after?.revision !== 'number') {
+      throw new OperatorStaleError('The original snapshot is incomplete.')
     }
+    const change: Args['change'] =
+      args.change.kind === 'SET_SURFACE'
+        ? {
+            kind: 'SET_SURFACE',
+            surface: args.change.surface,
+            enabled:
+              (args.change.surface === 'WEBSITE' ? before.websiteState : before.appState) ===
+              'ENABLED',
+          }
+        : {
+            kind: args.change.kind === 'ADD_ORIGIN' ? 'REVOKE_ORIGIN' : 'ADD_ORIGIN',
+            origin: args.change.origin,
+          }
+    return applyChange(context, args, after.revision, change, `Revert: ${args.reason}`)
   },
 }

@@ -5517,7 +5517,7 @@ const seeds: readonly Seed[] = [
   [
     'venues.propose_distribution_change',
     'Change visitor distribution',
-    `One change at the exact expectedRevision from venues.get_distribution: SET_SURFACE (WEBSITE or APP, enabled true/false), ADD_ORIGIN or REVOKE_ORIGIN with an exact normalized HTTPS origin such as https://www.example.org (no path, no wildcard; at most 20 active). Requires an allowlisted platform administrator, the same authority as the dashboard's Visitor access screen. An origin lets that website embed the guide; verify the venue owns it. Always waits for a person in review mode.${PROPOSE}`,
+    `One change at the exact expectedRevision from venues.get_distribution: SET_SURFACE (WEBSITE or APP, enabled true/false), ADD_ORIGIN or REVOKE_ORIGIN with an exact normalized HTTPS origin such as https://www.example.org (no path, no wildcard; at most 20 active). Requires an allowlisted platform administrator, the same authority as the dashboard's Visitor access screen. An origin lets that website embed the guide; verify the venue owns it. operator.propose_revert applies the opposite change until distribution changes again. Always waits for a person in review mode.${PROPOSE}`,
     'venues:propose',
     'venue',
     'venues.distribution-change',
