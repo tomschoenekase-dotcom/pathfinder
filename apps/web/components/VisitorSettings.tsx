@@ -2,7 +2,10 @@
 
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { SUPPORTED_CHAT_LANGUAGES, type SupportedChatLanguage } from '@pathfinder/api/schemas'
+import {
+  SUPPORTED_CHAT_LANGUAGES,
+  type SupportedChatLanguage,
+} from '@pathfinder/contracts/chat-languages'
 
 import styles from './visitor-settings.module.css'
 import { getChatLanguagePresentation } from './LanguagePicker'

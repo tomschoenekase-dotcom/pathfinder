@@ -7,10 +7,8 @@ import type { GuestReplyKind } from '@pathfinder/contracts/guest-reply-kind'
 import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server'
 import type { AppRouter } from '@pathfinder/api'
 import type { VisitorEntrySurface } from '@pathfinder/api/schemas'
-import {
-  GuestPublicErrorCode,
-  type GuestPublicErrorCode as GuestPublicErrorCodeType,
-} from '@pathfinder/contracts/guest-response'
+import { isGuestPublicErrorCode } from '@pathfinder/contracts/guest-client'
+import type { GuestPublicErrorCode as GuestPublicErrorCodeType } from '@pathfinder/contracts/guest-response'
 
 import { useGeolocation } from '../hooks/useGeolocation'
 import { useNetworkStatus } from '../hooks/useNetworkStatus'
@@ -137,8 +135,7 @@ function trpcErrorCode(error: unknown): string | null {
 function publicGuestErrorCode(error: unknown): GuestPublicErrorCodeType | null {
   if (!error || typeof error !== 'object') return null
   const value = (error as { data?: { publicCode?: unknown } }).data?.publicCode
-  const parsed = GuestPublicErrorCode.safeParse(value)
-  return parsed.success ? parsed.data : null
+  return isGuestPublicErrorCode(value) ? value : null
 }
 
 export function VenueChatExperience({

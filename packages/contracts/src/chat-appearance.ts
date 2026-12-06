@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { DEFAULT_CHAT_APPEARANCE } from './guest-client'
+
 /**
  * Venue-chosen visitor chat appearance layered on top of the chat theme preset.
  *
@@ -72,23 +74,7 @@ export const ChatAppearanceSchema = z
 export type ChatAppearance = z.infer<typeof ChatAppearanceSchema>
 export type ChatAppearanceBackground = z.infer<typeof ChatAppearanceBackgroundSchema>
 
-export const DEFAULT_CHAT_APPEARANCE: ChatAppearance = Object.freeze({
-  version: 1,
-  userBubble: true,
-  assistantBubble: false,
-  userTextColor: null,
-  assistantTextColor: null,
-  userBubbleColor: null,
-  assistantSurfaceColor: null,
-  title: null,
-  headerTitleColor: null,
-  headerColor: null,
-  footerColor: null,
-  background: Object.freeze({ mode: 'none', focalX: 50, focalY: 50, dim: 45 }),
-  requestMore: true,
-  actionLinks: false,
-  actionButtons: false,
-}) as ChatAppearance
+export { DEFAULT_CHAT_APPEARANCE }
 
 function pick<T>(schema: z.ZodType<T>, value: unknown, fallback: T): T {
   const parsed = schema.safeParse(value)

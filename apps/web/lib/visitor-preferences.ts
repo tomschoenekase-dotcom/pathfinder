@@ -1,7 +1,10 @@
 'use client'
 
 import { useCallback, useSyncExternalStore } from 'react'
-import { SUPPORTED_CHAT_LANGUAGES, type SupportedChatLanguage } from '@pathfinder/api/schemas'
+import {
+  SUPPORTED_CHAT_LANGUAGES,
+  type SupportedChatLanguage,
+} from '@pathfinder/contracts/chat-languages'
 
 /**
  * Per-device visitor reading preferences. These belong to the visitor's browser only; they are

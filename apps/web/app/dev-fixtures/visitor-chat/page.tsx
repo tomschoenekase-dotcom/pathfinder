@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation'
-import { SUPPORTED_CHAT_LANGUAGES } from '@pathfinder/api/schemas'
+import { SUPPORTED_CHAT_LANGUAGES } from '@pathfinder/contracts/chat-languages'
 import { CHAT_FONT_OPTIONS } from '@pathfinder/ui/theme'
 import {
   DEFAULT_CHAT_APPEARANCE,

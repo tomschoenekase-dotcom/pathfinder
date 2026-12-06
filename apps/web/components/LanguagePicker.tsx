@@ -1,6 +1,6 @@
 'use client'
 
-import { SUPPORTED_CHAT_LANGUAGES } from '@pathfinder/api/schemas'
+import { SUPPORTED_CHAT_LANGUAGES } from '@pathfinder/contracts/chat-languages'
 import type { SupportedChatLanguage } from '@pathfinder/api/schemas'
 
 import { detectBrowserLanguage, readVisitorPreferences } from '../lib/visitor-preferences'

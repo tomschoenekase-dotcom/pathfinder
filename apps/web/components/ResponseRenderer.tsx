@@ -3,12 +3,12 @@
 import { useId, useState, type ReactNode } from 'react'
 import { AlertTriangle, CalendarDays, CheckCircle2, ExternalLink, Info, MapPin } from 'lucide-react'
 import type { SupportedChatLanguage } from '@pathfinder/api/schemas'
-import {
-  legacyGuestResponseToBlocks,
-  type GuestResponseBlock,
-  type GuestResponsePlace,
-  type GuestResponseTextLink,
-  type GuestVisitorAction,
+import { legacyGuestResponseToBlocks } from '@pathfinder/contracts/guest-client'
+import type {
+  GuestResponseBlock,
+  GuestResponsePlace,
+  GuestResponseTextLink,
+  GuestVisitorAction,
 } from '@pathfinder/contracts/guest-response'
 
 import { useHostPlaceAction } from './HostPlaceAction'

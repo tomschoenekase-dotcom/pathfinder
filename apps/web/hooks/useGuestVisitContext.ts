@@ -2,10 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import {
-  GuestVisitContextInput,
-  type GuestVisitContextInput as GuestVisitContext,
-} from '@pathfinder/contracts/guest-visit-context'
+import { parseGuestVisitContext } from '@pathfinder/contracts/guest-client'
+import type { GuestVisitContextInput as GuestVisitContext } from '@pathfinder/contracts/guest-visit-context'
 
 const EMPTY_CONTEXT: GuestVisitContext = { visitedPlaceIds: [], interests: [] }
 
@@ -56,7 +54,7 @@ export function useGuestVisitContext(
         return false
       }
 
-      const parsed = GuestVisitContextInput.safeParse(input)
+      const parsed = parseGuestVisitContext(input)
       if (!parsed.success) return false
       const context = parsed.data
       setState((previous) =>

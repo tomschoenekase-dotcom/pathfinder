@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic'
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { SupportedChatLanguage } from '@pathfinder/api/schemas'
 import type { CharacterState } from '@pathfinder/contracts/character-system'
-import { parseChatAppearance } from '@pathfinder/contracts/chat-appearance'
+import { DEFAULT_CHAT_APPEARANCE } from '@pathfinder/contracts/guest-client'
 import type { GuestVisitorAction } from '@pathfinder/contracts/guest-response'
 import { CHAT_FONT_OPTIONS, getChatPalette, resolveChatAppearance } from '@pathfinder/ui/theme'
 
@@ -282,7 +282,8 @@ export function VenueChatShell(props: {
   const viewportHeight = useChatViewportHeight()
   const [keyboardMotion, setKeyboardMotion] = useState(false)
   useEffect(() => setKeyboardMotion(isAppleTouchWebKit()), [])
-  const appearance = parseChatAppearance(venue.chatAppearance)
+  // The public venue read already parsed the stored appearance on the server.
+  const appearance = venue.chatAppearance ?? DEFAULT_CHAT_APPEARANCE
   const museumStarfield =
     venue.id === SPACE_MUSEUM_VENUE_ID &&
     venue.chatTheme === 'dark' &&

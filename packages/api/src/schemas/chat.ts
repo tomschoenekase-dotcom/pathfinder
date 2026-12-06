@@ -1,34 +1,14 @@
 import { GuestVisitContextInput } from '@pathfinder/contracts/guest-visit-context'
+import {
+  SUPPORTED_CHAT_LANGUAGE_LABELS,
+  SUPPORTED_CHAT_LANGUAGES,
+  type SupportedChatLanguage,
+} from '@pathfinder/contracts/chat-languages'
 import { z } from 'zod'
 
-export const SUPPORTED_CHAT_LANGUAGES = [
-  { code: 'en', label: 'English' },
-  { code: 'es', label: 'Español' },
-  { code: 'fr', label: 'Français' },
-  { code: 'de', label: 'Deutsch' },
-  { code: 'it', label: 'Italiano' },
-  { code: 'pt', label: 'Português' },
-  { code: 'zh', label: '中文' },
-  { code: 'ja', label: '日本語' },
-  { code: 'ko', label: '한국어' },
-  { code: 'ar', label: 'العربية' },
-] as const
+export { SUPPORTED_CHAT_LANGUAGES, type SupportedChatLanguage }
 
-const supportedChatLanguageLabels = [
-  'English',
-  'Español',
-  'Français',
-  'Deutsch',
-  'Italiano',
-  'Português',
-  '中文',
-  '日本語',
-  '한국어',
-  'العربية',
-] as const
-
-export const SupportedChatLanguageInput = z.enum(supportedChatLanguageLabels)
-export type SupportedChatLanguage = z.infer<typeof SupportedChatLanguageInput>
+export const SupportedChatLanguageInput = z.enum(SUPPORTED_CHAT_LANGUAGE_LABELS)
 
 export const VisitorEntrySurfaceInput = z.enum(['direct', 'qr', 'website', 'app'])
 export type VisitorEntrySurfaceInput = z.infer<typeof VisitorEntrySurfaceInput>

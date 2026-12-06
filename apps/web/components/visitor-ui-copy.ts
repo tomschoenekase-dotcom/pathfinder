@@ -1,4 +1,7 @@
-import { SUPPORTED_CHAT_LANGUAGES, type SupportedChatLanguage } from '@pathfinder/api/schemas'
+import {
+  SUPPORTED_CHAT_LANGUAGES,
+  type SupportedChatLanguage,
+} from '@pathfinder/contracts/chat-languages'
 
 type VisitorUiCopy = {
   voice: {

@@ -1,5 +1,9 @@
 import { z } from 'zod'
 
+import { GUEST_PUBLIC_ERROR_CODES, legacyGuestResponseToBlocks } from './guest-client'
+
+export { legacyGuestResponseToBlocks }
+
 const nonEmptyText = z.string().trim().min(1)
 const shortText = nonEmptyText.max(120)
 const webHref = z
@@ -39,14 +43,7 @@ const safeHttpsHref = z
 
 const isoDateTime = z.string().datetime({ offset: true })
 
-export const GuestPublicErrorCode = z.enum([
-  'PROVIDER_UNAVAILABLE',
-  'RATE_LIMITED',
-  'OUTCOME_AMBIGUOUS',
-  'CONTENT_UNAVAILABLE',
-  'REJECTED',
-  'TRANSIENT_FAILURE',
-])
+export const GuestPublicErrorCode = z.enum(GUEST_PUBLIC_ERROR_CODES)
 
 export type GuestPublicErrorCode = z.infer<typeof GuestPublicErrorCode>
 
@@ -379,13 +376,3 @@ export type GuestResponseTextLink = z.infer<typeof GuestResponseTextLink>
 export type GuestVisitorAction = z.infer<typeof GuestVisitorAction>
 export type GuestResponseBlock = z.infer<typeof GuestResponseBlock>
 export type GuestStructuredResponse = z.infer<typeof GuestStructuredResponse>
-
-export function legacyGuestResponseToBlocks(input: {
-  content: string
-  places?: GuestResponsePlace[]
-}): GuestResponseBlock[] {
-  return [
-    ...(input.content.trim() ? [{ type: 'text' as const, text: input.content }] : []),
-    ...(input.places?.length ? [{ type: 'places' as const, places: input.places }] : []),
-  ]
-}
