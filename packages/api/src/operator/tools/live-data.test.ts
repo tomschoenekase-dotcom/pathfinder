@@ -62,7 +62,7 @@ describe('venues.get_live_data', () => {
   const tool = liveDataReadTools.find((entry) => entry.name === 'venues.get_live_data')!
 
   it('returns each feed with its test preview, matching the strict contract output', async () => {
-    const findMany = vi.fn(async () => [connectorRow])
+    const findMany = vi.fn<(args: any) => Promise<unknown[]>>(async () => [connectorRow])
     const result = await tool.handler({ tenantId: TENANT, venueId: VENUE }, context(findMany))
     expect(OPERATOR_MCP_OUTPUTS['venues.get_live_data'].parse(result)).toBeTruthy()
     expect(result).toMatchObject({
@@ -79,7 +79,7 @@ describe('venues.get_live_data', () => {
   })
 
   it('reads only the granted venue and never lists reviewed source connections', async () => {
-    const findMany = vi.fn(async () => [])
+    const findMany = vi.fn<(args: any) => Promise<unknown[]>>(async () => [])
     await tool.handler({ tenantId: TENANT, venueId: VENUE }, context(findMany))
     expect(findMany.mock.calls[0]![0].where).toEqual({
       tenantId: TENANT,
