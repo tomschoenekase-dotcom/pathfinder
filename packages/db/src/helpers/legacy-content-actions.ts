@@ -346,62 +346,69 @@ export async function bulkCreateLegacyKnowledgeAction(
   })
 }
 
+type KnowledgeUpdateInput = {
+  tenantId: string
+  venueId: string
+  id: string
+  expectedUpdatedAt: Date
+  actor: LegacyContentActor
+  fields: Partial<KnowledgeFields>
+  auditAction?: 'knowledge.updated' | 'knowledge.retired'
+}
+
 export async function updateLegacyKnowledgeAction(
-  input: {
-    tenantId: string
-    venueId: string
-    id: string
-    expectedUpdatedAt: Date
-    actor: LegacyContentActor
-    fields: Partial<KnowledgeFields>
-    auditAction?: 'knowledge.updated' | 'knowledge.retired'
-  },
+  input: KnowledgeUpdateInput,
   client: LegacyContentActionClient = db,
 ) {
   return client.$transaction(async (rawTx) => {
     const tx = rawTx as unknown as typeof db
     await prepare(tx, input)
-    await lockContentVersionEntity(tx, {
-      tenantId: input.tenantId,
-      entityType: 'KNOWLEDGE_ENTRY',
-      entityId: input.id,
-    })
-    const existing = await tx.venueKnowledgeEntry.findFirst({
-      where: { id: input.id, tenantId: input.tenantId, venueId: input.venueId },
-      select: legacyKnowledgeSelect,
-    })
-    if (!existing) throw new LegacyContentActionError('NOT_FOUND', 'Knowledge entry not found')
-    const changed = await tx.venueKnowledgeEntry.updateMany({
-      where: {
-        id: input.id,
-        tenantId: input.tenantId,
-        venueId: input.venueId,
-        updatedAt: input.expectedUpdatedAt,
-        contentModuleId: null,
-      },
-      data: input.fields,
-    })
-    if (changed.count !== 1) conflict()
-    const entry = await tx.venueKnowledgeEntry.findFirst({
-      where: { id: input.id, tenantId: input.tenantId, venueId: input.venueId },
-      select: legacyKnowledgeSelect,
-    })
-    if (!entry) conflict()
-    await writeAuditLogStrict(
-      {
-        tenantId: input.tenantId,
-        actorId: input.actor.id,
-        actorRole: input.actor.role,
-        action: input.auditAction ?? 'knowledge.updated',
-        targetType: 'VenueKnowledgeEntry',
-        targetId: input.id,
-        beforeState: knowledgeAudit(existing),
-        afterState: knowledgeAudit(entry),
-      },
-      tx,
-    )
-    return entry
+    return updateKnowledgeInTransaction(tx, input)
   })
+}
+
+/** One knowledge update inside a transaction that already ran `prepare`. */
+async function updateKnowledgeInTransaction(tx: typeof db, input: KnowledgeUpdateInput) {
+  await lockContentVersionEntity(tx, {
+    tenantId: input.tenantId,
+    entityType: 'KNOWLEDGE_ENTRY',
+    entityId: input.id,
+  })
+  const existing = await tx.venueKnowledgeEntry.findFirst({
+    where: { id: input.id, tenantId: input.tenantId, venueId: input.venueId },
+    select: legacyKnowledgeSelect,
+  })
+  if (!existing) throw new LegacyContentActionError('NOT_FOUND', 'Knowledge entry not found')
+  const changed = await tx.venueKnowledgeEntry.updateMany({
+    where: {
+      id: input.id,
+      tenantId: input.tenantId,
+      venueId: input.venueId,
+      updatedAt: input.expectedUpdatedAt,
+      contentModuleId: null,
+    },
+    data: input.fields,
+  })
+  if (changed.count !== 1) conflict()
+  const entry = await tx.venueKnowledgeEntry.findFirst({
+    where: { id: input.id, tenantId: input.tenantId, venueId: input.venueId },
+    select: legacyKnowledgeSelect,
+  })
+  if (!entry) conflict()
+  await writeAuditLogStrict(
+    {
+      tenantId: input.tenantId,
+      actorId: input.actor.id,
+      actorRole: input.actor.role,
+      action: input.auditAction ?? 'knowledge.updated',
+      targetType: 'VenueKnowledgeEntry',
+      targetId: input.id,
+      beforeState: knowledgeAudit(existing),
+      afterState: knowledgeAudit(entry),
+    },
+    tx,
+  )
+  return entry
 }
 
 export async function retireLegacyKnowledgeAction(
@@ -418,4 +425,38 @@ export async function retireLegacyKnowledgeAction(
     { ...input, fields: { isEnabled: false }, auditAction: 'knowledge.retired' },
     client,
   )
+}
+
+/**
+ * Retires several knowledge entries in one transaction: every entry must still be at its expected
+ * revision, or nothing changes. Retiring disables an entry; the row and its history stay.
+ */
+export async function retireLegacyKnowledgeEntriesAction(
+  input: {
+    tenantId: string
+    venueId: string
+    actor: LegacyContentActor
+    entries: ReadonlyArray<{ id: string; expectedUpdatedAt: Date }>
+  },
+  client: LegacyContentActionClient = db,
+) {
+  return client.$transaction(async (rawTx) => {
+    const tx = rawTx as unknown as typeof db
+    await prepare(tx, input)
+    const retired = []
+    for (const entry of input.entries) {
+      retired.push(
+        await updateKnowledgeInTransaction(tx, {
+          tenantId: input.tenantId,
+          venueId: input.venueId,
+          actor: input.actor,
+          id: entry.id,
+          expectedUpdatedAt: entry.expectedUpdatedAt,
+          fields: { isEnabled: false },
+          auditAction: 'knowledge.retired',
+        }),
+      )
+    }
+    return retired
+  })
 }

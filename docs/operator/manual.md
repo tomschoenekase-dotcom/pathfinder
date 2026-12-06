@@ -357,6 +357,12 @@ Immutable activity, source evidence and stage history remain on the original sou
 
 `venues.get_answer_evidence` includes `turn.evidence.evidenceAssembly` when execution metadata was persisted: assembly mode and versions, evidence hash, bounded record references with versions and purpose, and how authored notices were delivered: current turns report `noticeDelivery: prompt` with the number supplied (nothing is appended); older turns may report checked/appended counts. Older or invalid metadata returns null; null is unavailable evidence, not proof the assembly did not run. The metadata contains no record bodies.
 
+## Day-to-day venue changes
+
+- Notices (closures, changed hours, maintenance, events): `venues.list_operational_updates` shows each notice, whether it is live now and the `updatedAt` its writes expect. `venues.propose_operational_update` saves a draft, or with `goLive: true` shows it to visitors between `startsAt` and `expiresAt`; the guide uses a live notice in its answers. `venues.propose_operational_update_schedule` makes a draft live and `venues.propose_operational_update_end` ends a live notice now. An ended notice is kept, not removed.
+- New facts: `venues.propose_knowledge` adds up to 50 entries that visitors get at once. It never replaces an entry with the same title; correct or retire existing content with `venues.propose_content_changeset`. `operator.propose_revert` retires everything it added, and is refused as STALE if one of those entries changed since.
+- How visitors use the guide: `venues.get_visitor_summary` gives conversations, visitor messages, distinct visitors and the most common topics over 1 to 90 days, as counts only.
+
 ## Guide settings (start here for model, Fast, reasoning and lookups)
 
 When Tom asks "what can I change for this venue?" or "what is it using right now?", call `guide.get_settings`. Each setting shows its effective value, where it comes from (`TORCHIKO_DEFAULT`, `DEPLOYMENT_DEFAULT`, `CLIENT_DEFAULT`, `VENUE`, or `MODEL_DEFAULT` when it rides with the chosen model), the values allowed with the current model, the value set on this venue, and the tool that changes it. Report value and source together in plain words.

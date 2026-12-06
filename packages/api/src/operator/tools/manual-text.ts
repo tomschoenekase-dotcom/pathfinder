@@ -3,7 +3,7 @@
  * filesystem at runtime (a Next standalone bundle does not ship docs/). A test keeps this equal to
  * the docs file; edit the docs file first, then update this constant to match.
  */
-export const OPERATOR_MANUAL_VERSION = 'torchiko-operator-manual-v28'
+export const OPERATOR_MANUAL_VERSION = 'torchiko-operator-manual-v29'
 
 export const OPERATOR_MANUAL_TEXT = [
   '# Operator manual',
@@ -364,6 +364,12 @@ export const OPERATOR_MANUAL_TEXT = [
   '`appearance.propose_guest_actions` replaces the whole list and can set either switch, at the observed updatedAt when you pass it (omit `expectedUpdatedAt` to apply to the current version). Each item has a stable lowercase `id`, a `label`, the exact public HTTPS `url`, an `actionType`, and optional `placeId`, `provider`, `enabled`, `conditions`, `availableFrom` and `availableUntil`. Keep IDs stable: saved conversations resolve links by ID. Changing the list always needs a human. The model only names approved IDs; the server resolves links, enforces the switches and omits disabled, expired or unknown actions. Offering a link never means a guest ordered, booked or paid.',
   '',
   '`venues.get_answer_evidence` includes `turn.evidence.evidenceAssembly` when execution metadata was persisted: assembly mode and versions, evidence hash, bounded record references with versions and purpose, and how authored notices were delivered: current turns report `noticeDelivery: prompt` with the number supplied (nothing is appended); older turns may report checked/appended counts. Older or invalid metadata returns null; null is unavailable evidence, not proof the assembly did not run. The metadata contains no record bodies.',
+  '',
+  '## Day-to-day venue changes',
+  '',
+  '- Notices (closures, changed hours, maintenance, events): `venues.list_operational_updates` shows each notice, whether it is live now and the `updatedAt` its writes expect. `venues.propose_operational_update` saves a draft, or with `goLive: true` shows it to visitors between `startsAt` and `expiresAt`; the guide uses a live notice in its answers. `venues.propose_operational_update_schedule` makes a draft live and `venues.propose_operational_update_end` ends a live notice now. An ended notice is kept, not removed.',
+  '- New facts: `venues.propose_knowledge` adds up to 50 entries that visitors get at once. It never replaces an entry with the same title; correct or retire existing content with `venues.propose_content_changeset`. `operator.propose_revert` retires everything it added, and is refused as STALE if one of those entries changed since.',
+  '- How visitors use the guide: `venues.get_visitor_summary` gives conversations, visitor messages, distinct visitors and the most common topics over 1 to 90 days, as counts only.',
   '',
   '## Guide settings (start here for model, Fast, reasoning and lookups)',
   '',

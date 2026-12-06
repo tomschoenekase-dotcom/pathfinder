@@ -6445,7 +6445,7 @@ const seeds: readonly Seed[] = [
   [
     'venues.propose_knowledge',
     'Propose venue knowledge',
-    `Propose knowledge entries for a venue.${PROPOSE}`,
+    `Add up to 50 new knowledge entries (title, body, optional category) to a venue. They are enabled and used in visitor answers as soon as this applies. Entries are always added, never merged: an existing entry with the same title is not replaced, so correct or retire existing content with venues.propose_content_changeset. The proposal goes stale if an entry with one of its titles is added before it applies. operator.propose_revert retires (disables) every entry it added, and is refused as stale if any of them changed since.${PROPOSE}`,
     'venues:propose',
     'venue',
     'venues.knowledge',

@@ -1207,20 +1207,44 @@ describe.skipIf(!enabled)(
         expect(auto.status).toBe('APPLIED')
       })
 
-      it('has no revert', async () => {
+      it('revert retires every added entry and keeps the rows', async () => {
+        const title = `Once ${randomUUID().slice(0, 6)}`
         const view = await propose('venues.propose_knowledge', {
           tenantId,
           venueId,
-          entries: entries(`Once ${randomUUID().slice(0, 6)}`),
+          entries: entries(title),
         })
         await approve(view)
-        await expect(
-          createRevertProposal(
-            { proposalId: view.proposalId, operationId: randomUUID() },
-            (raw) => raw as { proposalId: string; operationId: string },
-            { config, database: db, grant, kinds, now: now(), requestId: randomUUID() },
-          ),
-        ).rejects.toMatchObject({ code: 'NOT_REVERTIBLE' })
+        expect((await revert(view.proposalId)).status).toBe('APPLIED')
+        const rows = await db.venueKnowledgeEntry.findMany({
+          where: { tenantId, venueId, title: { startsWith: title } },
+          select: { isEnabled: true },
+        })
+        expect(rows.map((row) => row.isEnabled)).toEqual([false, false])
+        const audits = await db.auditLog.count({
+          where: { tenantId, action: 'knowledge.retired', targetType: 'VenueKnowledgeEntry' },
+        })
+        expect(audits).toBeGreaterThanOrEqual(2)
+      })
+
+      it('revert after one entry was edited goes STALE and retires nothing', async () => {
+        const title = `Edited ${randomUUID().slice(0, 6)}`
+        const view = await propose('venues.propose_knowledge', {
+          tenantId,
+          venueId,
+          entries: entries(title),
+        })
+        await approve(view)
+        await db.venueKnowledgeEntry.updateMany({
+          where: { tenantId, venueId, title: `${title} two` },
+          data: { content: 'Free entry after 5 pm.' },
+        })
+        expect((await revert(view.proposalId)).status).toBe('STALE')
+        const rows = await db.venueKnowledgeEntry.findMany({
+          where: { tenantId, venueId, title: { startsWith: title } },
+          select: { isEnabled: true },
+        })
+        expect(rows.map((row) => row.isEnabled)).toEqual([true, true])
       })
     })
 

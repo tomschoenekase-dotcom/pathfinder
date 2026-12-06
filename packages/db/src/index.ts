@@ -1081,6 +1081,7 @@ export {
   legacyPlaceSelect,
   LegacyContentActionError,
   retireLegacyKnowledgeAction,
+  retireLegacyKnowledgeEntriesAction,
   retireLegacyPlaceAction,
   updateLegacyKnowledgeAction,
   updateLegacyPlaceAction,
