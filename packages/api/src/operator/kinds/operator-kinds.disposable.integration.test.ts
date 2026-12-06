@@ -1063,6 +1063,101 @@ describe.skipIf(!enabled)(
       })
     })
 
+    describe('venues.propose_second_layer', () => {
+      const secondLayer = (id: string) =>
+        withTenantIsolationBypass(() =>
+          db.venue.findFirstOrThrow({
+            where: { id, tenantId },
+            select: {
+              secondLayerEnabled: true,
+              secondLayerLabel: true,
+              secondLayerAccessKey: true,
+              updatedAt: true,
+            },
+          }),
+        )
+
+      it('always asks, turns it on with a fresh link once, and revert turns it off', async () => {
+        const venue = await newVenue(`staff-${randomUUID().slice(0, 8)}`)
+        const before = await secondLayer(venue.id)
+        expect(before.secondLayerEnabled).toBe(false)
+        const args = {
+          tenantId,
+          venueId: venue.id,
+          enabled: true,
+          label: 'Crew',
+          expectedUpdatedAt: before.updatedAt.toISOString(),
+        }
+        const operationId = randomUUID()
+        const view = await withAuto('venues:propose', () =>
+          propose('venues.propose_second_layer', args, operationId),
+        )
+        expect(view.status).toBe('PENDING')
+        await Promise.all([approve(view), approve(view)])
+        const on = await secondLayer(venue.id)
+        expect(on).toMatchObject({ secondLayerEnabled: true, secondLayerLabel: 'Crew' })
+        expect(on.secondLayerAccessKey).toMatch(/^[0-9a-f-]{36}$/u)
+        const audits = await withTenantIsolationBypass(() =>
+          db.auditLog.findMany({
+            where: { tenantId, targetId: venue.id, action: 'venue.second-layer.configured' },
+            select: { afterState: true },
+          }),
+        )
+        expect(audits).toHaveLength(1)
+        expect(JSON.stringify(audits)).not.toContain(on.secondLayerAccessKey!)
+        const stored = await withTenantIsolationBypass(() =>
+          db.operatorProposal.findFirstOrThrow({
+            where: { id: view.proposalId },
+            select: { result: true, beforeSnapshot: true, afterSnapshot: true },
+          }),
+        )
+        expect(JSON.stringify(stored)).not.toContain(on.secondLayerAccessKey!)
+        expect((await revert(view.proposalId)).status).toBe('APPLIED')
+        expect(await secondLayer(venue.id)).toMatchObject({
+          secondLayerEnabled: false,
+          secondLayerLabel: 'Employee',
+          secondLayerAccessKey: null,
+        })
+      })
+
+      it('a venue changed meanwhile goes STALE and a link rotation cannot be reverted', async () => {
+        const venue = await newVenue(`staff-${randomUUID().slice(0, 8)}`)
+        const first = await secondLayer(venue.id)
+        const stale = await propose('venues.propose_second_layer', {
+          tenantId,
+          venueId: venue.id,
+          enabled: true,
+          expectedUpdatedAt: first.updatedAt.toISOString(),
+        })
+        await withTenantIsolationBypass(() =>
+          db.venue.updateMany({ where: { id: venue.id, tenantId }, data: { description: 'x' } }),
+        )
+        expect((await approve(stale)).status).toBe('STALE')
+        const second = await secondLayer(venue.id)
+        const on = await propose('venues.propose_second_layer', {
+          tenantId,
+          venueId: venue.id,
+          enabled: true,
+          expectedUpdatedAt: second.updatedAt.toISOString(),
+        })
+        expect((await approve(on)).status).toBe('APPLIED')
+        const enabled = await secondLayer(venue.id)
+        const rotation = await propose('venues.propose_second_layer', {
+          tenantId,
+          venueId: venue.id,
+          rotateLink: true,
+          expectedUpdatedAt: enabled.updatedAt.toISOString(),
+        })
+        expect((await approve(rotation)).status).toBe('APPLIED')
+        const rotated = await secondLayer(venue.id)
+        expect(rotated.secondLayerAccessKey).not.toBe(enabled.secondLayerAccessKey)
+        expect((await revert(rotation.proposalId)).status).not.toBe('APPLIED')
+        expect((await secondLayer(venue.id)).secondLayerAccessKey).toBe(
+          rotated.secondLayerAccessKey,
+        )
+      })
+    })
+
     describe('venues.propose_knowledge', () => {
       const entries = (title: string) => [
         { title, body: 'Open daily.', category: 'Hours' },
