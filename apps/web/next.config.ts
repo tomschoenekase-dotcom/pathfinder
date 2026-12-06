@@ -94,6 +94,12 @@ const nextConfig: NextConfig = {
     dangerouslyAllowSVG: true,
     contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
   },
+  // Build caches and the sibling app's build output are never runtime dependencies. A dev/test-only
+  // source read rooted at process.cwd() makes the tracer include the whole working directory, which
+  // otherwise copies the webpack cache (and, locally, the other app's build) into standalone output.
+  outputFileTracingExcludes: {
+    '/**': ['**/.next/cache/**', '../dashboard/.next/**'],
+  },
   outputFileTracingIncludes: {
     '/**': ['../../node_modules/.pnpm/meriyah@*/node_modules/meriyah/**/*'],
   },

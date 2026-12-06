@@ -1,7 +1,9 @@
 # Host dependency and build-artifact directories — must NOT enter the
 # Docker build context, otherwise pnpm install --frozen-lockfile inside the
-# container cannot perform a clean Linux install (breaks Prisma CLI etc.)
+# container cannot perform a clean Linux install (breaks Prisma CLI etc.).
+# Patterns are anchored at the context root, so nested app/package copies need **/.
 node_modules/
+**/node_modules/
 .pnpm-store/
 .corepack/
 .corepack-bin/
@@ -9,10 +11,15 @@ node_modules/
 
 # Build artifacts / caches
 .next/
+**/.next/
 dist/
+**/dist/
 .turbo/
+**/.turbo/
 coverage/
+**/coverage/
 *.tsbuildinfo
+**/*.tsbuildinfo
 
 # Env and secrets
 .env
