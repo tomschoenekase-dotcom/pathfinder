@@ -1,5 +1,16 @@
 'use client'
 
+import {
+  ArrowUpRight,
+  Building2,
+  Check,
+  CircleAlert,
+  CircleMinus,
+  Clock,
+  Gift,
+  type LucideIcon,
+} from 'lucide-react'
+
 export type ClientBillingState =
   | 'loading'
   | 'empty'
@@ -57,47 +68,47 @@ type ClientBillingViewProps = {
 
 const STATE_PRESENTATION: Record<
   Exclude<ClientBillingState, 'loading' | 'empty'>,
-  { label: string; symbol: string; classes: string; heading: string }
+  { label: string; Icon: LucideIcon; classes: string; heading: string }
 > = {
   pending: {
     label: 'Confirmation pending',
-    symbol: '…',
+    Icon: Clock,
     classes: 'border-tk-rule bg-white text-tk-ink',
     heading: 'We are confirming your subscription',
   },
   active: {
     label: 'Active',
-    symbol: '✓',
+    Icon: Check,
     classes: 'border-tk-rule bg-white text-tk-ink',
     heading: 'Your billing is up to date',
   },
   past_due: {
     label: 'Payment needs attention',
-    symbol: '!',
+    Icon: CircleAlert,
     classes: 'border-tk-ember/40 bg-tk-ember-wash text-tk-ember-text',
     heading: 'Please update your payment details',
   },
   grace: {
     label: 'Grace period',
-    symbol: '!',
+    Icon: CircleAlert,
     classes: 'border-tk-ember/40 bg-tk-ember-wash text-tk-ember-text',
     heading: 'Your account is in a payment grace period',
   },
   canceled: {
     label: 'Ending or canceled',
-    symbol: '—',
+    Icon: CircleMinus,
     classes: 'border-tk-rule bg-white text-tk-ink',
     heading: 'Your subscription is ending',
   },
   manual: {
     label: 'Managed by Torchiko',
-    symbol: '•',
+    Icon: Building2,
     classes: 'border-tk-rule bg-white text-tk-ink',
     heading: 'Your billing arrangement is managed directly',
   },
   complimentary: {
     label: 'Complimentary access',
-    symbol: '★',
+    Icon: Gift,
     classes: 'border-tk-rule bg-white text-tk-ink',
     heading: 'Complimentary access is active',
   },
@@ -197,7 +208,7 @@ export function ClientBillingView({
         <span
           className={`inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold ${presentation.classes}`}
         >
-          <span aria-hidden="true">{presentation.symbol}</span>
+          <presentation.Icon aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.5} />
           {presentation.label}
         </span>
       </header>
@@ -295,10 +306,8 @@ export function ClientBillingView({
                       aria-label={`Open ${invoice.number ?? 'invoice'} in a new tab`}
                       className="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-tk-focus underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tk-focus"
                     >
-                      View document{' '}
-                      <span aria-hidden="true" className="ml-1">
-                        ↗
-                      </span>
+                      View document
+                      <ArrowUpRight aria-hidden="true" className="ml-1 h-3.5 w-3.5" />
                     </a>
                   ) : null}
                 </li>

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { Square } from 'lucide-react'
 import type { GuestPlaceCard } from '@pathfinder/api'
 import type { SupportedChatLanguage } from '@pathfinder/api/schemas'
 import type { GuestResponseBlock } from '@pathfinder/contracts/guest-response'
@@ -599,9 +600,12 @@ export function ChatWindow({
           >
             {isLoading && onStopResponse ? (
               <>
-                <span className="text-base leading-none" aria-hidden="true">
-                  ■
-                </span>
+                <Square
+                  aria-hidden="true"
+                  className="h-3 w-3"
+                  fill="currentColor"
+                  strokeWidth={0}
+                />
                 <span className="ml-2" aria-hidden="true">
                   {stopResponseLabel}
                 </span>
