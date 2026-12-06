@@ -213,6 +213,7 @@ const EXPECTED_TOOLS = [
   'venues.get_live_data',
   'venues.propose_live_data',
   'venues.get_second_layer',
+  'venues.list_audit_trail',
   'venues.propose_second_layer',
   'venues.propose_operational_update',
   'venues.propose_operational_update_schedule',

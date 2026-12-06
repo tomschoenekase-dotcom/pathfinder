@@ -3,7 +3,7 @@
  * filesystem at runtime (a Next standalone bundle does not ship docs/). A test keeps this equal to
  * the docs file; edit the docs file first, then update this constant to match.
  */
-export const OPERATOR_MANUAL_VERSION = 'torchiko-operator-manual-v25'
+export const OPERATOR_MANUAL_VERSION = 'torchiko-operator-manual-v26'
 
 export const OPERATOR_MANUAL_TEXT = [
   '# Operator manual',
@@ -188,6 +188,9 @@ export const OPERATOR_MANUAL_TEXT = [
   '- To undo an applied change, use `operator.propose_revert`. It always needs a human.',
   '- To see what changed on a venue, call `operator.list_proposals` with `venueId` and `status: APPLIED` (add `kind`',
   '  to narrow it, for example `guide.settings`). Each entry shows what the change did and when; revert one by its proposalId.',
+  '- `venues.list_audit_trail` is the full record: every change to the venue and what it owns, from the dashboard, the MCP',
+  '  or the platform, with who made it and which fields changed (never the values). Page until `complete`; a page can be',
+  '  short while `nextCursor` is set. Use it to answer who changed something; use `operator.list_proposals` to revert.',
   '- `execution.state` on `operator.get_operation` says where approved work is: `awaiting_approval`, `queued`,',
   '  `running`, `needs_recovery` (its worker stopped), `finished`, or `closed`.',
   '- `operator.cancel_operation` withdraws your own work that has not started. It never undoes what already applied',

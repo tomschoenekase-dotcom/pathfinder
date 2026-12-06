@@ -317,6 +317,7 @@ export const OPERATOR_READ_TOOL_NAMES = [
   'venues.get_catalog_item',
   'venues.get_live_data',
   'venues.get_second_layer',
+  'venues.list_audit_trail',
   'appearance.get',
   'support.list',
   'operator.get_manual',
@@ -1099,6 +1100,11 @@ export const OPERATOR_MCP_INPUTS = {
   'venues.get_catalog_item': readInput({ ...venueScope, itemId: Identifier }),
   'venues.get_live_data': readInput({ ...venueScope }),
   'venues.get_second_layer': readInput({ ...venueScope }),
+  'venues.list_audit_trail': readInput({
+    ...venueScope,
+    limit: PageLimit,
+    cursor: Cursor.optional(),
+  }),
   'guide.inspect_turn': readInput({
     ...venueScope,
     /** Omit for the venue's most recent completed answer. */
@@ -4251,6 +4257,30 @@ export const OPERATOR_MCP_OUTPUTS = {
       updatedAt: IsoDateTime,
     })
     .strict(),
+  'venues.list_audit_trail': Page(
+    z
+      .object({
+        id: Identifier,
+        at: IsoDateTime,
+        /** What happened, such as venue.updated or place.created. */
+        action: z.string().max(200),
+        /** Venue, Place, OperationalUpdate, LiveDataConnector, ... */
+        targetType: z.string().max(80),
+        targetId: z.string().max(200),
+        /** True when the record no longer exists; it was matched by the venue it recorded. */
+        targetGone: z.boolean(),
+        actor: z
+          .object({
+            type: z.enum(['HUMAN', 'AGENT', 'SYSTEM', 'INTEGRATION']),
+            id: z.string().max(200),
+            role: z.string().max(80),
+          })
+          .strict(),
+        /** Names of the fields that changed. Values are never returned. */
+        changedFields: z.array(z.string().max(80)).max(50),
+      })
+      .strict(),
+  ),
   'venues.get_second_layer': z
     .object({
       tenantId: Identifier,
@@ -6489,6 +6519,13 @@ const seeds: readonly Seed[] = [
     'venues.get_second_layer',
     'Get employee assistant',
     `Whether a venue has the employee assistant (the second layer staff open with their own link), what employees see it called, and whether a link is issued. The link is never returned here; the client finds it in their portal. Returns updatedAt for venues.propose_second_layer.${READ}`,
+    'venues:read',
+    'venue',
+  ],
+  [
+    'venues.list_audit_trail',
+    'List venue audit trail',
+    `Every recorded change to a venue and what it owns (places, updates, live data, catalog, knowledge, floors, locations, packages, media), newest first, from the dashboard, the MCP or the platform. Each entry names the action, the record, who made it and which fields changed, never the values. A page can hold fewer entries than the limit while nextCursor is set; keep paging until complete.${READ}`,
     'venues:read',
     'venue',
   ],
