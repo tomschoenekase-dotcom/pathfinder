@@ -152,6 +152,7 @@ export function ProspectContactabilityReview({
             </p>
           ) : null}
           <button
+            type="submit"
             disabled={saving || !evidence.trim()}
             className="mt-3 min-h-11 rounded-xl bg-sky-700 px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
           >

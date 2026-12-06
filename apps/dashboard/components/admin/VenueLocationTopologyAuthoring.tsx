@@ -229,6 +229,7 @@ function FloorEdit({
         </label>
         <div className="sm:col-span-2">
           <button
+            type="submit"
             disabled={busy}
             className="min-h-11 rounded-xl bg-pf-primary px-4 text-sm font-semibold text-white disabled:opacity-50"
           >
@@ -407,6 +408,7 @@ function ConnectionEdit({
         </label>
         <div className="sm:col-span-2">
           <button
+            type="submit"
             disabled={busy}
             className="min-h-11 rounded-xl bg-pf-primary px-4 text-sm font-semibold text-white disabled:opacity-50"
           >
@@ -624,6 +626,7 @@ export function VenueLocationTopologyAuthoring({
             </label>
             <div className="sm:col-span-2">
               <button
+                type="submit"
                 disabled={floorBusy}
                 className="min-h-11 rounded-xl bg-pf-primary px-4 text-sm font-semibold text-white disabled:opacity-50"
               >
@@ -664,6 +667,7 @@ export function VenueLocationTopologyAuthoring({
               </label>
               <div className="sm:col-span-2">
                 <button
+                  type="submit"
                   disabled={connectionBusy}
                   className="min-h-11 rounded-xl bg-pf-primary px-4 text-sm font-semibold text-white disabled:opacity-50"
                 >

@@ -226,6 +226,7 @@ export function LegacyContentManager({ tenantId, venueId, places, knowledgeEntri
           </label>
           <div className="flex gap-2 md:col-span-2">
             <button
+              type="submit"
               disabled={busy}
               className="min-h-11 rounded-xl bg-pf-primary px-4 font-semibold text-white"
             >
@@ -255,6 +256,7 @@ export function LegacyContentManager({ tenantId, venueId, places, knowledgeEntri
                 </div>
                 <div className="flex gap-2">
                   <button
+                    type="button"
                     aria-label={`Edit Place ${place.name}`}
                     disabled={busy}
                     onClick={() => {
@@ -267,6 +269,7 @@ export function LegacyContentManager({ tenantId, venueId, places, knowledgeEntri
                   </button>
                   {place.isActive ? (
                     <button
+                      type="button"
                       aria-label={`Retire Place ${place.name}`}
                       disabled={busy}
                       onClick={() => {
@@ -342,6 +345,7 @@ export function LegacyContentManager({ tenantId, venueId, places, knowledgeEntri
           </label>
           <div className="flex gap-2 md:col-span-2">
             <button
+              type="submit"
               disabled={busy}
               className="min-h-11 rounded-xl bg-pf-primary px-4 font-semibold text-white"
             >
@@ -371,6 +375,7 @@ export function LegacyContentManager({ tenantId, venueId, places, knowledgeEntri
                 </div>
                 <div className="flex gap-2">
                   <button
+                    type="button"
                     aria-label={`Edit Knowledge ${entry.title}`}
                     disabled={busy}
                     onClick={() => {
@@ -383,6 +388,7 @@ export function LegacyContentManager({ tenantId, venueId, places, knowledgeEntri
                   </button>
                   {entry.isEnabled ? (
                     <button
+                      type="button"
                       aria-label={`Retire Knowledge ${entry.title}`}
                       disabled={busy}
                       onClick={() => {

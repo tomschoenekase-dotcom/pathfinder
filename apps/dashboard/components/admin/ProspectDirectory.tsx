@@ -537,6 +537,7 @@ export function ProspectDirectory({
           <Star className="h-4 w-4 text-amber-500" aria-hidden="true" />
           {savedViews.map((view) => (
             <button
+              type="button"
               key={view.id}
               onClick={() => applyView(view)}
               className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-sky-300"
@@ -644,6 +645,7 @@ export function ProspectDirectory({
             compact
           />
           <button
+            type="button"
             onClick={() => void saveView()}
             className="min-h-10 rounded-xl border border-slate-300 px-3 text-xs font-semibold text-slate-700"
           >
@@ -950,6 +952,7 @@ export function ProspectDirectory({
             {result.nextCursor ? (
               <div className="border-t border-slate-100 p-4 text-center">
                 <button
+                  type="button"
                   disabled={loadingMore}
                   onClick={() => void loadMore()}
                   className="rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 disabled:opacity-50"

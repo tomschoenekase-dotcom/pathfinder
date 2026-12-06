@@ -224,7 +224,10 @@ export function AdminBillingPortfolio({
             <input type="checkbox" name="attention" value="1" defaultChecked={attentionOnly} />
             Needs attention
           </label>
-          <button className="min-h-11 rounded-xl bg-slate-950 px-4 text-sm font-semibold text-white">
+          <button
+            type="submit"
+            className="min-h-11 rounded-xl bg-slate-950 px-4 text-sm font-semibold text-white"
+          >
             Filter
           </button>
         </form>

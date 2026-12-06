@@ -64,7 +64,10 @@ export default async function CompanyBrainPage({
             <option value="ALL">All</option>
           </select>
         </label>
-        <button className="self-end rounded-lg bg-slate-950 px-4 py-2 text-sm font-semibold text-white">
+        <button
+          type="submit"
+          className="self-end rounded-lg bg-slate-950 px-4 py-2 text-sm font-semibold text-white"
+        >
           Apply
         </button>
       </form>

@@ -189,6 +189,7 @@ export function ProspectActionsPanel({
           </label>
         </div>
         <button
+          type="submit"
           disabled={busy}
           className="mt-4 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
         >
@@ -212,6 +213,7 @@ export function ProspectActionsPanel({
         </label>
         <div className="mt-3 flex items-center justify-between gap-3">
           <button
+            type="submit"
             disabled={busy || !note.trim()}
             className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 disabled:opacity-50"
           >

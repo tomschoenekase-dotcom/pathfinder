@@ -1062,6 +1062,7 @@ export function AgentWorkflowActivationReviewPanel({
         </label>
         <div className="flex flex-wrap gap-2 lg:col-span-2">
           <button
+            type="submit"
             className="rounded-xl bg-pf-primary px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
             disabled={mutationLocked || !formValid}
           >
@@ -1353,6 +1354,7 @@ export function AgentWorkflowActivationReviewPanel({
           </label>
           <div className="flex flex-wrap gap-2 lg:col-span-2">
             <button
+              type="submit"
               className="rounded-xl bg-pf-primary px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
               disabled={mutationLocked || !transitionFormValid}
             >

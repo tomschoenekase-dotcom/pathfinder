@@ -649,6 +649,7 @@ export function ProspectCampaignWorkbench({
             </p>
           </div>
           <button
+            type="button"
             disabled={!selectedDrafts.size || busy || selectedDrafts.size > activeReleaseLimit}
             onClick={() => void stageBatch()}
             className="rounded-xl bg-slate-950 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40"
@@ -710,6 +711,7 @@ export function ProspectCampaignWorkbench({
                     {draft?.status === 'NEEDS_REVIEW' ? (
                       <>
                         <button
+                          type="button"
                           disabled={busy}
                           onClick={() => void review(draft, false)}
                           className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold"
@@ -717,6 +719,7 @@ export function ProspectCampaignWorkbench({
                           Request revision
                         </button>
                         <button
+                          type="button"
                           disabled={busy}
                           onClick={() => void review(draft, true)}
                           className="rounded-xl bg-emerald-700 px-3 py-2 text-xs font-semibold text-white"
@@ -727,6 +730,7 @@ export function ProspectCampaignWorkbench({
                     ) : null}
                     {!draft || ['REJECTED', 'SUPERSEDED'].includes(draft.status) ? (
                       <button
+                        type="button"
                         onClick={() => {
                           setEditingMember(member.id)
                           setSubject(
@@ -799,12 +803,14 @@ export function ProspectCampaignWorkbench({
                     </label>
                     <div className="flex justify-end gap-2">
                       <button
+                        type="button"
                         onClick={() => setEditingMember(null)}
                         className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
                       >
                         Cancel
                       </button>
                       <button
+                        type="button"
                         disabled={busy || !subject.trim() || !body.trim()}
                         onClick={() => void saveDraft(member.id)}
                         className="rounded-lg bg-sky-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40"
@@ -861,6 +867,7 @@ export function ProspectCampaignWorkbench({
                   <div className="flex gap-2">
                     {batch.status === 'STAGED' ? (
                       <button
+                        type="button"
                         disabled={busy}
                         onClick={() => setConfirmation({ action: 'approve', batch })}
                         className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white"
@@ -871,6 +878,7 @@ export function ProspectCampaignWorkbench({
                     ) : null}
                     {batch.status === 'APPROVED' ? (
                       <button
+                        type="button"
                         disabled={
                           busy ||
                           batch.recipientCount > activeReleaseLimit ||

@@ -8,6 +8,7 @@ export default function CompatibilityContentError({ reset }: { reset: () => void
         No content was changed. Retry the scoped read when ready.
       </p>
       <button
+        type="button"
         onClick={reset}
         className="mt-4 min-h-11 rounded-xl bg-rose-900 px-4 font-semibold text-white"
       >
