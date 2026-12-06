@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   OPERATOR_CONTROL_TOOL_NAMES,
   OPERATOR_MCP_OUTPUTS,
+  OPERATOR_MCP_TOOLS,
   OPERATOR_READ_TOOL_NAMES,
 } from '@pathfinder/contracts/operator-mcp'
 
@@ -191,6 +192,18 @@ describe('operator.get_manual', () => {
     const output = await tool.handler({}, {} as OperatorCallContext)
     expect(OPERATOR_MCP_OUTPUTS['operator.get_manual'].parse(output).text).toBe(docs)
     await expect(tool.handler({ extra: 1 }, {} as OperatorCallContext)).rejects.toThrow()
+  })
+
+  it('names every tool, so an agent reading it finds each one', () => {
+    // A family wildcard such as `offboarding.list_*` covers every tool of that verb.
+    const unnamed = OPERATOR_MCP_TOOLS.map((tool) => tool.name).filter((name) => {
+      const [family, verb] = name.split('.') as [string, string]
+      return (
+        !OPERATOR_MANUAL_TEXT.includes(name) &&
+        !OPERATOR_MANUAL_TEXT.includes(`${family}.${verb.split('_')[0]}_*`)
+      )
+    })
+    expect(unnamed).toEqual([])
   })
 })
 
