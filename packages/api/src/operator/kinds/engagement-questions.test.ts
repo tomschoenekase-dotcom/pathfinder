@@ -5,6 +5,7 @@ import {
   OPERATOR_MCP_OUTPUTS,
   OPERATOR_MCP_TOOLS,
 } from '@pathfinder/contracts/operator-mcp'
+import { OperatorStaleError } from '../proposals'
 import { createOperatorRegistry } from '../registry'
 import { engagementQuestionsList } from '../tools/engagement-questions'
 import {
@@ -232,5 +233,45 @@ describe('tenant-wide engagement question operator administration', () => {
     ).toBe(false)
     for (const name of [engagementQuestionsList.name, create.tool, update.tool])
       expect(OPERATOR_MCP_TOOLS.find((tool) => tool.name === name)?.scope).toBe('tenant')
+  })
+})
+describe('engagement question revert', () => {
+  const later = new Date('2026-11-01T01:00:00Z')
+  const original = (afterUpdatedAt: Date | null) =>
+    ({
+      args: updateArgs({ questionType: 'OPEN_ENDED' }),
+      beforeSnapshot: JSON.parse(JSON.stringify(row)),
+      afterSnapshot: afterUpdatedAt
+        ? { ...row, questionType: 'OPEN_ENDED', choiceOptions: [], updatedAt: later.toISOString() }
+        : null,
+    }) as any
+
+  it('puts the whole earlier question back at the revision the change left', async () => {
+    question.findFirst.mockResolvedValue({
+      ...row,
+      questionType: 'OPEN_ENDED',
+      choiceOptions: [],
+      isActive: false,
+      updatedAt: later,
+    })
+    await update.revert!(original(later), context())
+    const call = question.updateMany.mock.calls[0]![0]
+    expect(call.where).toMatchObject({ id: row.id, tenantId: 'tenant-a', updatedAt: later })
+    expect(call.data).toMatchObject({
+      questionType: 'MULTIPLE_CHOICE',
+      prompt: row.prompt,
+      choiceOptions: row.choiceOptions,
+      intensity: row.intensity,
+      isActive: true,
+    })
+  })
+
+  it('is stale once the question changed again, and refuses an incomplete snapshot', async () => {
+    question.findFirst.mockResolvedValue({ ...row, updatedAt: new Date('2026-11-02T00:00:00Z') })
+    await expect(update.revert!(original(later), context())).rejects.toBeInstanceOf(
+      OperatorStaleError,
+    )
+    await expect(update.revert!(original(null), context())).rejects.toBeInstanceOf(Error)
+    expect(question.updateMany).not.toHaveBeenCalled()
   })
 })

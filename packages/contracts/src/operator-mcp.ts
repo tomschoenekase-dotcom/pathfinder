@@ -5478,7 +5478,7 @@ const seeds: readonly Seed[] = [
   [
     'engagement.propose_question_update',
     'Update engagement question',
-    `Update typed question fields at the exact expectedUpdatedAt. Pass only changes. Set isActive false to disable reversibly or true to enable. Canonical validation checks final merged options/type. Requires customers:propose tenant access; venues:propose is insufficient.${PROPOSE}`,
+    `Update typed question fields at the exact expectedUpdatedAt. Pass only changes. Set isActive false to disable reversibly or true to enable. Canonical validation checks final merged options/type. operator.propose_revert puts the whole earlier question back until it changes again. Requires customers:propose tenant access; venues:propose is insufficient.${PROPOSE}`,
     'customers:propose',
     'tenant',
     'engagement.question-update',

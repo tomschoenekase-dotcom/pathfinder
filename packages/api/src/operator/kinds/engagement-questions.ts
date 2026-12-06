@@ -11,6 +11,7 @@ import {
   OperatorStaleError,
   type OperatorProposalKind,
   type OperatorKindContext,
+  type StoredOperatorProposal,
 } from '../proposals'
 import { venueActor } from './shared'
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as JsonValue
@@ -62,6 +63,13 @@ const read = (args: UpdateArgs, context: OperatorKindContext) =>
     where: { id: args.questionId, tenantId: args.tenantId },
     select: engagementQuestionSelect,
   })
+type QuestionSnapshot = {
+  questionType: 'OPEN_ENDED' | 'MULTIPLE_CHOICE'
+  prompt: string
+  choiceOptions: string[]
+  intensity: number
+  isActive: boolean
+}
 export const engagementQuestionUpdateKind: OperatorProposalKind<UpdateArgs> = {
   kind: 'engagement.question-update',
   tool: 'engagement.propose_question_update',
@@ -101,6 +109,39 @@ export const engagementQuestionUpdateKind: OperatorProposalKind<UpdateArgs> = {
       }),
     )
     return { result: { questionId: after.id, question: json(after) }, after: json(after) }
+  },
+  /**
+   * Puts the whole question back as it was before the change, at the revision the change left.
+   * The whole question, not only the named fields: switching type also rewrites the choices.
+   */
+  revert: async (original: StoredOperatorProposal, context) => {
+    const args = updateInput.parse(original.args)
+    const before = original.beforeSnapshot as QuestionSnapshot | null
+    const after = original.afterSnapshot as { updatedAt?: unknown } | null
+    if (!before || typeof after?.updatedAt !== 'string') {
+      throw new OperatorStaleError('The original snapshot is incomplete.')
+    }
+    const restored = await guard(() =>
+      updateEngagementQuestionAction({
+        db: context.database,
+        tenantId: args.tenantId,
+        questionId: args.questionId,
+        expectedUpdatedAt: new Date(after.updatedAt as string),
+        patch: {
+          questionType: before.questionType,
+          prompt: before.prompt,
+          choiceOptions: before.choiceOptions,
+          intensity: before.intensity,
+          isActive: before.isActive,
+        },
+        actor: venueActor(context.actor, 'OWNER'),
+        now: context.now,
+      }),
+    )
+    return {
+      result: { questionId: restored.id, question: json(restored) },
+      after: json(restored),
+    }
   },
 }
 export const ENGAGEMENT_QUESTION_KINDS = [
