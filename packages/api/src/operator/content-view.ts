@@ -83,10 +83,6 @@ export function untrusted(value: string | null | undefined, max = 500) {
   return operatorUntrustedText(value ?? '', max)
 }
 
-export function isoRevision(value: Date): string {
-  return value.toISOString()
-}
-
 /** Normalizes a caller-supplied legacy revision (an ISO timestamp) so equal instants compare equal. */
 export function normalizeLegacyRevision(value: string): string {
   const parsed = new Date(value)

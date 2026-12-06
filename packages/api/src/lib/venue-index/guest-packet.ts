@@ -155,40 +155,6 @@ export const VENUE_INDEX_ANSWER_RULES = [
   '- Ambiguous names require clarification. Word matches alone do not establish relevance.',
 ].join('\n')
 
-/** The bounded follow-up tool, as an OpenAI-style function definition. */
-export const VENUE_QUERY_TOOL = {
-  type: 'function' as const,
-  name: 'venue_query',
-  description:
-    'Experimental indexed predicate matches, not verified eligibility or exhaustive inventory. Filters combine with AND; unsupported height records remain unknown.',
-  parameters: {
-    type: 'object',
-    additionalProperties: false,
-    properties: {
-      kind: {
-        type: 'string',
-        description:
-          'ride, exhibit, show, stage, food, shop, restroom, service, activity, event, animal, collection or topic',
-      },
-      area: { type: 'string', description: 'Area name' },
-      sells: { type: 'string', description: 'Product name; returns records that sell it' },
-      has: {
-        type: 'string',
-        description:
-          'Feature or note phrase, e.g. "adult changing table", "vegetarian", "step-free"',
-      },
-      maxHeightInches: {
-        type: 'number',
-        description:
-          'Only records whose fully parsed height range contains this height; other eligibility conditions are not decided',
-      },
-      excludeClosed: { type: 'boolean', description: 'Drop records with a closed Status line' },
-      text: { type: 'string', description: 'Words that must all appear in the record' },
-      page: { type: 'number', description: 'Page number, 1-based; 25 rows per page' },
-    },
-  },
-}
-
 export type VenueQueryInput = {
   kind?: string
   area?: string

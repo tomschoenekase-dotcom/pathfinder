@@ -169,15 +169,6 @@ export function findDeterministicRoutePlan(input: {
   }
 }
 
-export function findDeterministicRoute(input: {
-  locations: RouteLocation[]
-  connections: RouteConnection[]
-  fromLocationId: string
-  toLocationId: string
-}): RouteStep[] | null {
-  return findDeterministicRoutePlan(input)?.steps ?? null
-}
-
 export function projectRouteLocation(location: RouteLocation) {
   return {
     id: location.id,

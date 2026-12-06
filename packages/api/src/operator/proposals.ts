@@ -1061,21 +1061,6 @@ export async function rejectProposal(
   return (await database.operatorProposal.findUnique({ where: { id: row.id } }))!
 }
 
-/** Sweep for the dashboard: PENDING proposals and plans past 72 h become EXPIRED. */
-export async function expireOperatorProposals(now: Date, database: OperatorDatabase = db) {
-  const [proposals, plans] = await Promise.all([
-    database.operatorProposal.updateMany({
-      where: { status: 'PENDING', expiresAt: { lte: now } },
-      data: { status: 'EXPIRED' },
-    }),
-    database.operatorPlan.updateMany({
-      where: { status: 'PENDING', expiresAt: { lte: now } },
-      data: { status: 'EXPIRED' },
-    }),
-  ])
-  return { proposals: proposals.count, plans: plans.count }
-}
-
 // ---------------------------------------------------------------------------
 // Revert proposals
 // ---------------------------------------------------------------------------
