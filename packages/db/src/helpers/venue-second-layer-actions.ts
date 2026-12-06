@@ -48,7 +48,7 @@ export async function updateVenueSecondLayerAction(
     actor: VenueSecondLayerActor
   }>,
   client: VenueSecondLayerActionClient = db,
-): Promise<VenueSecondLayerState & { linkRotated: boolean }> {
+): Promise<VenueSecondLayerState & { linkRotated: boolean; changed: boolean }> {
   const { tenantId, venueId } = input
   return client.$transaction(async (tx) => {
     const venue = await tx.venue.findFirst({
@@ -68,6 +68,22 @@ export async function updateVenueSecondLayerAction(
       )
     }
     const label = input.label ?? venue.secondLayerLabel
+    if (
+      enabled === venue.secondLayerEnabled &&
+      label === venue.secondLayerLabel &&
+      !input.rotateLink &&
+      (!enabled || venue.secondLayerAccessKey)
+    ) {
+      // Nothing would change: keep the version and the link, write no audit entry.
+      return {
+        enabled,
+        label,
+        employeeLinkIssued: venue.secondLayerAccessKey !== null && enabled,
+        updatedAt: venue.updatedAt,
+        linkRotated: false,
+        changed: false,
+      }
+    }
     const turningOn = enabled && !venue.secondLayerEnabled
     const linkRotated =
       enabled && (turningOn || input.rotateLink === true || !venue.secondLayerAccessKey)
@@ -99,6 +115,13 @@ export async function updateVenueSecondLayerAction(
       },
       tx,
     )
-    return { enabled, label, employeeLinkIssued: accessKey !== null, updatedAt, linkRotated }
+    return {
+      enabled,
+      label,
+      employeeLinkIssued: accessKey !== null,
+      updatedAt,
+      linkRotated,
+      changed: true,
+    }
   })
 }

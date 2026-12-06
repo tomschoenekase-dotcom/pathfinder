@@ -1,9 +1,12 @@
-import { randomUUID } from 'node:crypto'
-
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
-import { db, withTenantIsolationBypass } from '@pathfinder/db'
+import {
+  db,
+  updateVenueSecondLayerAction,
+  VenueSecondLayerActionError,
+  withTenantIsolationBypass,
+} from '@pathfinder/db'
 
 import { router } from '../../core'
 import { adminProcedure } from '../../trpc'
@@ -42,63 +45,34 @@ export const adminSecondLayerRouter = router({
         .strict(),
     )
     .mutation(({ ctx, input }) =>
-      withTenantIsolationBypass(() =>
-        db.$transaction(async (tx) => {
-          const before = await tx.venue.findFirst({
-            where: { id: input.venueId, tenantId: input.tenantId },
-            select: {
-              id: true,
-              secondLayerEnabled: true,
-              secondLayerLabel: true,
-              secondLayerAccessKey: true,
-              updatedAt: true,
-            },
-          })
-          if (!before) throw new TRPCError({ code: 'NOT_FOUND', message: 'Venue not found' })
-          if (before.updatedAt.getTime() !== input.expectedUpdatedAt.getTime()) {
-            throw new TRPCError({
-              code: 'CONFLICT',
-              message: 'Second-layer entitlement changed; refresh and try again.',
-            })
-          }
-          if (before.secondLayerEnabled === input.enabled) return { ...before, replayed: true }
-
-          const updatedAt = new Date(Math.max(Date.now(), before.updatedAt.getTime() + 1))
-          const changed = await tx.venue.updateMany({
-            where: {
-              id: input.venueId,
-              tenantId: input.tenantId,
-              updatedAt: before.updatedAt,
-            },
-            data: {
-              secondLayerEnabled: input.enabled,
-              secondLayerAccessKey: input.enabled ? randomUUID() : null,
-              updatedAt,
-            },
-          })
-          if (changed.count !== 1) {
-            throw new TRPCError({ code: 'CONFLICT', message: 'Second-layer entitlement changed.' })
-          }
-          await tx.auditLog.create({
-            data: {
-              tenantId: input.tenantId,
-              actorId: ctx.session.userId,
-              actorRole: 'PLATFORM_ADMIN',
-              action: input.enabled ? 'admin.second-layer.enabled' : 'admin.second-layer.disabled',
-              targetType: 'Venue',
-              targetId: input.venueId,
-              beforeState: { enabled: before.secondLayerEnabled },
-              afterState: { enabled: input.enabled },
-            },
+      withTenantIsolationBypass(async () => {
+        try {
+          const result = await updateVenueSecondLayerAction({
+            tenantId: input.tenantId,
+            venueId: input.venueId,
+            expectedUpdatedAt: input.expectedUpdatedAt,
+            enabled: input.enabled,
+            actor: { id: ctx.session.userId, role: 'PLATFORM_ADMIN' },
           })
           return {
-            id: before.id,
-            secondLayerEnabled: input.enabled,
-            secondLayerLabel: before.secondLayerLabel,
-            updatedAt,
-            replayed: false,
+            id: input.venueId,
+            secondLayerEnabled: result.enabled,
+            secondLayerLabel: result.label,
+            updatedAt: result.updatedAt,
+            replayed: !result.changed,
           }
-        }),
-      ),
+        } catch (error) {
+          if (error instanceof VenueSecondLayerActionError) {
+            throw new TRPCError({
+              code: error.code === 'NOT_FOUND' ? 'NOT_FOUND' : 'CONFLICT',
+              message:
+                error.code === 'NOT_FOUND'
+                  ? 'Venue not found'
+                  : 'Second-layer entitlement changed; refresh and try again.',
+            })
+          }
+          throw error
+        }
+      }),
     ),
 })

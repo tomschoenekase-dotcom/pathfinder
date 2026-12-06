@@ -81,6 +81,14 @@ describe('updateVenueSecondLayerAction', () => {
     expect(result).toMatchObject({ enabled: false, employeeLinkIssued: false, linkRotated: false })
   })
 
+  it('changes nothing, keeps the version and writes no audit when the state already matches', async () => {
+    const fake = client(on)
+    const result = await updateVenueSecondLayerAction({ ...base, enabled: true }, fake.db)
+    expect(result).toMatchObject({ changed: false, linkRotated: false, updatedAt: UPDATED })
+    expect(fake.updateMany).not.toHaveBeenCalled()
+    expect(fake.auditCreate).not.toHaveBeenCalled()
+  })
+
   it('refuses a missing venue, a moved venue and a link while off', async () => {
     await expect(
       updateVenueSecondLayerAction({ ...base, enabled: true }, client(null).db),
